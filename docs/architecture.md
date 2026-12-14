@@ -10,24 +10,34 @@ How the pieces fit together. This page grows with every step; the spec ([spec.md
                  └──────┬───────┘
                         │ HTTP, later WebSocket
                  ┌──────▼───────┐        ┌────────────┐
-                 │     api      │───────►│ PostgreSQL │  (step 03)
+                 │     api      │───────►│ PostgreSQL │  pool with timeouts (step 03)
                  │  cmd/api     │───────►│   Redis    │  (later)
-                 └──────────────┘        └────────────┘
+                 └──────────────┘        └─────▲──────┘
+                 ┌──────────────┐              │
+                 │   migrate    │──────────────┘  applies backend/db/migrations
+                 └──────────────┘
 ```
 
-Built so far: **api** (step 02). Still to come: **worker** (step 13), **mockgateway** (step 17), **seed** (step 07), **invcheck** (step 14). See spec 4.1 for the full picture.
+Built so far: **api** (step 02, database from step 03), **migrate** (step 03). Still to come: **worker** (step 13), **mockgateway** (step 17), **seed** (step 07), **invcheck** (step 14). See spec 4.1 for the full picture.
 
 ## 2. Code layout
 
 ```
 backend/
   cmd/api/                 main.go (startup, shutdown), routes.go (every route + global middleware)
+  cmd/migrate/             up / down / version / force
+  db/migrations/           NNNNNN_*.up.sql / .down.sql, embedded into Go
+  db/queries/              <module>.sql, input for sqlc
+  sqlc.yaml                one generated package per module
   internal/platform/
     apperr/                the error type business code returns
     config/                settings from environment variables
     logging/               slog setup + per-request attributes in the context
     httpx/                 middleware, router, JSON, error responses, health, graceful shutdown
+    db/                    connection pool, session timeouts, WithTx, constraint helpers
+    dbtest/                a fresh migrated database per integration test
   internal/<module>/       business modules (doc.go only until their step)
+  internal/<module>/<module>db/   sqlc-generated queries of that module (auth/authdb so far)
 ```
 
 Dependency direction: `cmd/*` → modules → `platform/*`. Platform packages never import modules. Modules never import each other's repos (spec 4.2).
@@ -64,8 +74,9 @@ Errors flow back as values: a service returns an `*apperr.Error` (or any error),
 ## 4. Startup and shutdown of `api`
 
 1. Read and validate configuration; exit with every problem listed if invalid.
-2. Build the logger, health checks, router and middleware.
-3. Listen on `HTTP_ADDR` and serve.
-4. On Ctrl+C or SIGTERM: mark the instance as draining (`/readyz` → 503), stop accepting connections, let in-flight requests finish (up to `HTTP_SHUTDOWN_TIMEOUT`), exit.
+2. Open the database pool and check it answers; exit if it does not.
+3. Build the logger, health checks (including `postgres`), router and middleware.
+4. Listen on `HTTP_ADDR` and serve.
+5. On Ctrl+C or SIGTERM: mark the instance as draining (`/readyz` → 503), stop accepting connections, let in-flight requests finish (up to `HTTP_SHUTDOWN_TIMEOUT`), close the database pool, exit.
 
 Why and how: [learn/graceful-shutdown.md](learn/graceful-shutdown.md).

@@ -76,9 +76,13 @@ Rules:
 
 ## 3. SQL and migrations
 
-- All SQL lives in `backend/db/queries/<module>.sql` and is compiled by sqlc. No SQL strings in Go code, except in tests that check invariants.
-- Migration files: `NNNNNN_short_description.up.sql` and `.down.sql`. Every up has a working down. Never edit a migration that is merged; add a new one.
+- All SQL lives in `backend/db/queries/<module>.sql` and is compiled by sqlc into `internal/<module>/<module>db` (one package per module, ADR-0010). No SQL strings in Go code, except in tests.
+- Each query has a doc comment on the line after `-- name:`; sqlc copies it to the Go function.
+- Migration files: `NNNNNN_short_description.up.sql` and `.down.sql` (`task migrate:new -- name`). Every up has a working down; CI applies up, down and up again. Never edit a migration that is merged; add a new one.
 - Constraints first: if the database can enforce a rule (unique, check, foreign key), it must, even when the code also checks.
+- Constraints and indexes are named explicitly: `<table>_<column>_key` (unique), `<table>_<column>_check`, `<table>_<column>_fkey`, `<table>_<columns>_idx`. Code recognises violations by these names (`db.IsUniqueViolation(err, "users_email_lower_key")`).
+- Every `UPDATE` that changes a row with an `updated_at` column sets `updated_at = now()` in the same statement (no triggers: the SQL shows everything that happens).
+- Primary keys are `uuid DEFAULT uuidv7()`; times are `timestamptz` and are UTC in Go.
 - State changes are conditional updates (`WHERE status = <expected>`); the affected-row count decides success (ADR-0003).
 
 ## 4. Tests
@@ -86,7 +90,7 @@ Rules:
 | Kind | Where | Runs |
 |---|---|---|
 | Unit | `*_test.go`, no Docker | `task test:go` and with `go test -short` |
-| Integration | `*_test.go` using the testcontainers helper (step 03) | `task test:go` (needs Docker); skipped with `-short` |
+| Integration | `*_test.go` using `platform/dbtest` (one fresh database per test) | `task test:go` (needs Docker); skipped by `task test:go:short` |
 | Concurrency, chaos | integration tests named `TestConcurrent...`, `TestChaos...` | `task test:go`; invariant checker afterwards |
 | Frontend | `*.test.ts(x)` next to the component | `task test:fe` |
 

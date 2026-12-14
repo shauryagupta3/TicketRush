@@ -481,7 +481,7 @@ Indexes: partial `(available_at) WHERE sent_at IS NULL AND dead_at IS NULL`; `(a
 ### 6.9 Migrations and seed data
 
 - golang-migrate, one up and one down file per migration, tested up, down and up again in CI.
-- The API and worker never run migrations; `task migrate` (and the Compose `migrate` service) does.
+- The API and worker never run migrations; `cmd/migrate` does (`task migrate:up` locally, a Compose `migrate` service later). Migration files are embedded in the Go binary.
 - `seed` creates: an admin, an organizer, demo customers, a 2,000-seat venue, a 20,000-seat venue, a normal demo event and a high-demand demo event, and for load tests N customers with pre-issued access tokens written to a file.
 
 ---
