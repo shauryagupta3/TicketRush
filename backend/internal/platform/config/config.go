@@ -31,6 +31,29 @@ type Config struct {
 	Env  string `env:"APP_ENV" envDefault:"development"`
 	HTTP HTTP
 	Log  Log
+	DB   DB
+}
+
+// DB configures the PostgreSQL connection pool (docs/spec.md section 7.3).
+type DB struct {
+	// URL is the connection string, e.g.
+	// postgres://user:password@localhost:5432/ticketrush?sslmode=disable.
+	// It contains a password: never log it.
+	URL string `env:"DATABASE_URL,required"`
+	// MaxConns is the most connections the pool opens.
+	MaxConns int32 `env:"DB_MAX_CONNS" envDefault:"20"`
+	// MinConns is how many connections the pool keeps open when idle.
+	MinConns int32 `env:"DB_MIN_CONNS" envDefault:"2"`
+	// AcquireTimeout bounds the wait for a free connection before a
+	// transaction gives up with SERVICE_BUSY.
+	AcquireTimeout time.Duration `env:"DB_ACQUIRE_TIMEOUT" envDefault:"1s"`
+	// LockTimeout bounds the wait for a row lock (Postgres lock_timeout).
+	LockTimeout time.Duration `env:"DB_LOCK_TIMEOUT" envDefault:"2s"`
+	// StatementTimeout bounds any single statement (Postgres statement_timeout).
+	StatementTimeout time.Duration `env:"DB_STATEMENT_TIMEOUT" envDefault:"5s"`
+	// IdleInTxTimeout ends sessions that sit inside an open transaction doing
+	// nothing (Postgres idle_in_transaction_session_timeout).
+	IdleInTxTimeout time.Duration `env:"DB_IDLE_IN_TX_TIMEOUT" envDefault:"10s"`
 }
 
 // HTTP configures the HTTP server.
@@ -123,5 +146,35 @@ func (c Config) Validate() error {
 		errs = append(errs, fmt.Errorf("LOG_FORMAT must be json or text, got %q", c.Log.Format))
 	}
 
+	errs = append(errs, c.DB.validate()...)
+
 	return errors.Join(errs...)
+}
+
+func (d DB) validate() []error {
+	var errs []error
+	if d.URL == "" {
+		errs = append(errs, errors.New("DATABASE_URL must not be empty"))
+	}
+	if d.MaxConns <= 0 {
+		errs = append(errs, fmt.Errorf("DB_MAX_CONNS must be positive, got %d", d.MaxConns))
+	}
+	if d.MinConns < 0 || d.MinConns > d.MaxConns {
+		errs = append(errs, fmt.Errorf("DB_MIN_CONNS must be between 0 and DB_MAX_CONNS (%d), got %d", d.MaxConns, d.MinConns))
+	}
+	durations := []struct {
+		name  string
+		value time.Duration
+	}{
+		{"DB_ACQUIRE_TIMEOUT", d.AcquireTimeout},
+		{"DB_LOCK_TIMEOUT", d.LockTimeout},
+		{"DB_STATEMENT_TIMEOUT", d.StatementTimeout},
+		{"DB_IDLE_IN_TX_TIMEOUT", d.IdleInTxTimeout},
+	}
+	for _, dur := range durations {
+		if dur.value <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be positive, got %s", dur.name, dur.value))
+		}
+	}
+	return errs
 }
