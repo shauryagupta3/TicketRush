@@ -1,0 +1,16 @@
+# Architecture decision records
+
+An ADR records one important decision: the situation, the options considered, what was chosen and what it costs. ADRs are never edited after they are accepted; a later ADR supersedes an earlier one and both link to each other.
+
+New ADRs copy [0000-template.md](0000-template.md) and take the next number.
+
+| # | Title | Status | Step |
+|---|---|---|---|
+| [0001](0001-modular-monolith.md) | Modular monolith instead of microservices | Accepted | 00 |
+| [0002](0002-postgres-row-locks-for-seats.md) | Postgres row locks for seats, not Redis locks | Accepted | 00 |
+| [0003](0003-read-committed-with-conditional-updates.md) | READ COMMITTED with conditional updates, not SERIALIZABLE | Accepted | 00 |
+| [0004](0004-transactional-outbox.md) | Transactional outbox for emails and gateway calls | Accepted | 00 |
+| [0005](0005-hold-ttl-and-single-extension.md) | 8-minute holds with one 5-minute checkout extension | Accepted | 00 |
+| [0006](0006-payment-attempts-and-retries.md) | Payment attempts and retries on the same order | Accepted | 00 |
+| [0007](0007-waiting-room-lobby-rate-and-cap.md) | Waiting room: random lobby draw, rate plus cap, gated seat map | Accepted | 00 |
+| [0008](0008-per-seat-versions-for-realtime.md) | Per-seat versions instead of stream sequence numbers | Accepted | 00 |
