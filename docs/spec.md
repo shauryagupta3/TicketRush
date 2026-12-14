@@ -1049,7 +1049,7 @@ Auth column: P public, C customer (any logged-in user), O organizer (owner of th
 | PATCH | `/admin/users/{id}` | A | | Role, disable |
 | GET | `/admin/orders/{id}/timeline` | A | | Everything about one booking in time order |
 | POST | `/admin/demo/reset` | A | ✓ | Reset demo data (only when `DEMO_MODE=true`) |
-| GET | `/healthz`, `/readyz`, `/metrics` | internal | | Liveness, readiness (DB + Redis), Prometheus |
+| GET | `/healthz`, `/readyz`, `/metrics` | internal | | Liveness; readiness (DB + Redis checks, 503 while shutting down); Prometheus |
 
 ### 16.3 Errors
 
@@ -1068,7 +1068,10 @@ Every error uses one shape:
 | `FORBIDDEN` | 403 | Wrong role or not the owner (for organizer resources) |
 | `NOT_ADMITTED` | 403 | No valid admission for a gated sale |
 | `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED` | 403 | Login refused |
-| `NOT_FOUND` | 404 | Missing, or not yours |
+| `NOT_FOUND` | 404 | Missing, or not yours; also unknown routes |
+| `METHOD_NOT_ALLOWED` | 405 | Path exists but not for this method (`Allow` header lists the methods) |
+| `REQUEST_TOO_LARGE` | 413 | Body larger than `HTTP_MAX_BODY_BYTES` |
+| `UNSUPPORTED_MEDIA_TYPE` | 415 | Body is not `application/json` |
 | `EMAIL_TAKEN` | 409 | Registration |
 | `SEAT_UNAVAILABLE` | 409 | At least one seat taken (`details.seats`) |
 | `IDEMPOTENCY_CONFLICT` | 409 | Same key, different request |
@@ -1087,7 +1090,7 @@ Every error uses one shape:
 | `INTERNAL` | 500 | Unexpected; details only in logs |
 | `SERVICE_BUSY` | 503 | Lock or statement timeout, pool exhausted, gateway down, Redis down for a gated sale |
 
-Domain errors are typed Go errors in each module's `errors.go`; one function in `platform/httpx` maps them to this table.
+Domain errors are `*apperr.Error` values in each module's `errors.go`, each with a kind and one of the codes above; `httpx.StatusOf` is the only place a kind becomes an HTTP status (see docs/modules/platform.md).
 
 ### 16.4 Contract
 
