@@ -15,6 +15,9 @@ frontend/dist/
 frontend/coverage/
 *.tsbuildinfo
 
+# Task's own state and temporary output (gen:check)
+.task/
+
 # Test and load-test output
 playwright-report/
 test-results/
