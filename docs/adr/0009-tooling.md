@@ -1,6 +1,6 @@
 # 0009. Tooling: Taskfile, pinned Go tools, oxlint and TypeScript 7
 
-- **Status:** Accepted (oxlint part pending owner review)
+- **Status:** Accepted (owner confirmed TypeScript 7 with oxlint on 2026-12-14)
 - **Date:** 2026-12-14
 - **Step:** 01
 
@@ -33,7 +33,7 @@ The current Vite React template ships **TypeScript 7** (the new native compiler)
 1. **ESLint + typescript-eslint, with TypeScript pinned to 6.0** — keeps the agreed tool, but uses an older, slower compiler.
 2. **oxlint + TypeScript 7** — the template's defaults; much faster; fewer rules than the typescript-eslint ecosystem (no type-aware rules).
 
-**Chosen: option 2**, with `--deny-warnings`, plus Prettier for formatting as agreed. Revisit when typescript-eslint supports TypeScript 7, if we miss a rule.
+**Chosen: option 2**, with `--deny-warnings`, plus Prettier for formatting as agreed. The owner chose to stay on the latest TypeScript. Revisit only if a needed lint rule is missing from oxlint.
 
 ### Database version
 

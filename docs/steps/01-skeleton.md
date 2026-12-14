@@ -73,7 +73,7 @@ Open http://localhost:8025 to see the Mailpit inbox, and run `task fe:dev` to se
 
 ## Review checklist
 
-- [ ] The oxlint deviation (ADR-0009) is acceptable, or ask for ESLint with TypeScript pinned to 6.0.
+- [x] The oxlint deviation (ADR-0009): confirmed, stay on TypeScript 7 with oxlint.
 - [ ] The rules in `docs/conventions.md` are ones you want enforced in review.
 - [ ] Each `doc.go` matches the module table in spec 4.2.
 - [ ] The linter set in `.golangci.yml` is not too strict or too loose for you.
