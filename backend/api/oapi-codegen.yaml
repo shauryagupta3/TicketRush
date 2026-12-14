@@ -1,0 +1,14 @@
+# Generates Go from api/openapi.yaml (run `task gen`). The output path is given
+# by the caller (-o), so `task gen:check` and CI can generate into a temporary
+# file and compare.
+#   models          request and response types
+#   std-http-server routes registered on a standard-library-style mux (our httpx.Router)
+#   strict-server   one typed method per operation: a missing handler or a
+#                   wrong response type is a compile error
+#   embedded-spec   the spec itself, for request validation and contract tests
+package: apigen
+generate:
+  models: true
+  std-http-server: true
+  strict-server: true
+  embedded-spec: true
