@@ -54,6 +54,16 @@ tasks:
     cmds:
       - "{{.COMPOSE}} exec postgres psql -U ticketrush -d ticketrush"
 
+  # ---------- backend ----------
+
+  api:
+    desc: Run the API on http://localhost:8080 with settings from .env (Ctrl+C stops it gracefully)
+    deps: [env]
+    dotenv: [".env"]
+    dir: backend
+    cmds:
+      - go run ./cmd/api
+
   # ---------- frontend ----------
 
   fe:install:
