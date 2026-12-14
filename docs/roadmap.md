@@ -25,8 +25,8 @@ Status key: ✅ merged · 🔶 in review · ⬜ not started
 | # | Step | What gets built | Status |
 |---|---|---|---|
 | 02 | Platform: HTTP basics | Config, slog, request ID, error format, middleware chain, `/healthz` `/readyz`, API binary with graceful shutdown | ✅ |
-| 03 | Platform: database | pgx pool with timeouts, `WithTx`, migrations, sqlc, testcontainers helper, `users` and `refresh_tokens` | 🔶 |
-| 04 | OpenAPI pipeline | `openapi.yaml`, oapi-codegen strict server (standard router), openapi-typescript, `task gen`, CI drift check | ⬜ |
+| 03 | Platform: database | pgx pool with timeouts, `WithTx`, migrations, sqlc, testcontainers helper, `users` and `refresh_tokens` | ✅ |
+| 04 | OpenAPI pipeline | `openapi.yaml`, oapi-codegen strict server (standard router), openapi-typescript, `task gen`, CI drift check | 🔶 |
 | 05 | Auth backend | Register, login (argon2id + limit, lockout), JWT, refresh rotation with reuse detection and grace, logout, auth and role middleware | ⬜ |
 | 06 | Frontend foundation | App shell, routing, Tailwind + shadcn, API client with single-flight refresh, login and register, auth store | ⬜ |
 

@@ -10,6 +10,8 @@ Shared infrastructure with no business rules. Every other module builds on it.
 | `platform/httpx` | HTTP middleware, router, JSON, errors, health, shutdown | step 02 |
 | `platform/db` | Postgres pool, session timeouts, transactions, constraint helpers | step 03 |
 | `platform/dbtest` | A fresh migrated Postgres database per integration test | step 03 |
+| `platform/oapi` | Request validation against the OpenAPI spec, strict-server error handlers, response checks for contract tests | step 04 |
+| `platform/buildinfo` | Version, git commit and Go version of the running binary | step 04 |
 
 Related, outside `internal/platform`: `backend/db/migrations` (SQL files + runner), `backend/db/queries` (sqlc input), `backend/cmd/migrate`.
 
@@ -79,7 +81,21 @@ Behaviour worth knowing:
 | `health.go` | `NewHealth(timeout, checks...)`, `Live`, `Ready`, `SetDraining` |
 | `serve.go` | `Serve(ctx, srv, ln, timeout, onShutdown, logger)` |
 
-### Writing a handler (pattern for every later step)
+### Writing a handler
+
+**API operations (everything under `/api/v1`)** are strict handlers generated from the OpenAPI spec (step 04, [learn/contract-first-api.md](../learn/contract-first-api.md)): the request arrives validated and typed, the handler returns a typed response or an error.
+
+```go
+func (h *Handler) GetThing(ctx context.Context, req apigen.GetThingRequestObject) (apigen.GetThingResponseObject, error) {
+    thing, err := h.svc.GetThing(ctx, req.Id)
+    if err != nil {
+        return nil, err // httpx.WriteError picks the status from the error kind
+    }
+    return apigen.GetThing200JSONResponse(toAPI(thing)), nil
+}
+```
+
+**Routes outside the contract** (health checks, the payment webhook in step 19) are plain `http.HandlerFunc`s registered by hand and use the helpers directly:
 
 ```go
 func (h *Handler) createThing(w http.ResponseWriter, r *http.Request) {
@@ -166,6 +182,21 @@ Also `IsCheckViolation`, `IsForeignKeyViolation`, `IsNoRows`.
 ## dbtest — databases for integration tests
 
 `dbtest.Open(t)` gives a test its own freshly migrated database (cloned from a template in a testcontainers Postgres) and closes it afterwards; `dbtest.Config(t)` + `dbtest.OpenWith(t, cfg)` when the test needs other pool settings; `dbtest.EmptyURL(t)` for an unmigrated database. Skipped under `go test -short`. Details: [learn/integration-tests.md](../learn/integration-tests.md).
+
+## oapi — the OpenAPI contract at runtime
+
+| Function | Use |
+|---|---|
+| `RequestValidator(doc, maxBody, logger)` | Middleware put on every spec operation by `cmd/api/routes.go`: body size limit, then kin-openapi validation; violations → `VALIDATION_FAILED` with `details.fields`, wrong content type → 415, too large → 413 |
+| `RequestErrorHandler`, `ResponseErrorHandler` | Plug the generated strict server into `httpx.WriteError` |
+| `BaseURL(doc)` | `/api/v1`, from the spec's `servers` |
+| `ValidateResponse(ctx, doc, req, status, header, body)` | For tests: is this response allowed by the spec? Also returns whether the request matched a spec operation, so tests can insist the check ran |
+
+Field keys in `details.fields`: body fields by JSON path (`seats`, `address.city`, `seats.1`), parameters as `query.limit`, `path.id`. `uuid` accepts every UUID version (kin-openapi's default only allows v1–v5); `email` uses kin-openapi's loose check (the auth module validates more).
+
+## buildinfo
+
+`buildinfo.Version` ("dev" unless set with `-ldflags -X`), `buildinfo.Commit()` (short git commit, `-dirty` for uncommitted changes, `unknown` under `go run`/`go test`), `buildinfo.GoVersion()`. Served by `GET /api/v1/version`.
 
 ## Migrations and generated queries
 

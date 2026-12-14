@@ -45,7 +45,8 @@ task check        # everything CI runs
 | `task migrate:version` | Show the applied migration version |
 | `task migrate:down -- N` | Roll back N migrations (asks first; default 1) |
 | `task migrate:new -- name` | Create an empty `NNNNNN_name.up.sql` / `.down.sql` pair |
-| `task gen` | Regenerate sqlc code after changing migrations or queries |
+| `task gen` | Regenerate everything after changing migrations, queries or `backend/api/openapi.yaml` |
+| `task gen:check` | Fail if any generated code is out of date (also part of `task check`) |
 | `task test:go:short` | Go unit tests only, no Docker, a few seconds |
 | `task fe:dev` | Frontend dev server at http://localhost:5173 |
 | `task fmt` | Format Go and frontend code |
@@ -62,7 +63,9 @@ task check        # everything CI runs
 | Mailpit SMTP | `localhost:1025` | none |
 | Mailpit inbox | http://localhost:8025 | none |
 | Frontend dev server | http://localhost:5173 | |
-| API | http://localhost:8080 (`/healthz`, `/readyz`, `/api/v1/...`) | |
+| API | http://localhost:8080 (`/healthz`, `/readyz`, `/api/v1/version`, ...) | |
+
+With both `task api` and `task fe:dev` running, the browser uses http://localhost:5173 only: Vite forwards `/api/...` to the API on 8080.
 
 Ports can be changed in `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`, `HTTP_ADDR`).
 
@@ -105,3 +108,7 @@ SHOW lock_timeout;                    -- per-session settings (the api sets its 
 | API errors mention `relation "users" does not exist` | `task migrate:up` |
 | `migrate` reports "Dirty database version N" | A migration failed halfway: fix the SQL or the database by hand, then `task migrate:force -- N-1` (or N if it fully applied) and `task migrate:up` |
 | Integration tests fail with Docker / reaper errors | Start Docker Desktop; or run `task test:go:short` to skip them |
+| `task check` / CI fails at `gen:check` with a diff | The spec, queries or migrations changed without regenerating: `task gen`, then commit the generated files |
+| `cmd/api` does not compile: `server does not implement apigen.StrictServerInterface (missing method X)` | An operation was added to the spec; implement method X on the owning module's handler |
+| `pnpm gen:api` is slow the first time | It downloads openapi-typescript and TypeScript 5.9 into pnpm's cache once (ADR-0011) |
+| Frontend shows "The API is not reachable" | Start `task api`; the dev server proxies `/api` to port 8080 |

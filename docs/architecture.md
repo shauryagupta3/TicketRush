@@ -24,7 +24,10 @@ Built so far: **api** (step 02, database from step 03), **migrate** (step 03). S
 
 ```
 backend/
-  cmd/api/                 main.go (startup, shutdown), routes.go (every route + global middleware)
+  api/openapi.yaml         the API contract (ADR-0011); oapi-codegen.yaml configures Go generation
+  cmd/api/                 main.go (startup, shutdown), routes.go (routes + global middleware),
+                           server.go (implements every spec operation by embedding module handlers)
+  internal/apigen/         generated from the spec (types, strict server, embedded spec) + spec lint tests
   cmd/migrate/             up / down / version / force
   db/migrations/           NNNNNN_*.up.sql / .down.sql, embedded into Go
   db/queries/              <module>.sql, input for sqlc
@@ -36,8 +39,16 @@ backend/
     httpx/                 middleware, router, JSON, error responses, health, graceful shutdown
     db/                    connection pool, session timeouts, WithTx, constraint helpers
     dbtest/                a fresh migrated database per integration test
+    oapi/                  request validation and contract checks against the spec
+    buildinfo/             version, commit, Go version
   internal/<module>/       business modules (doc.go only until their step)
   internal/<module>/<module>db/   sqlc-generated queries of that module (auth/authdb so far)
+```
+
+```
+frontend/src/
+  api/schema.gen.ts        generated from the spec: types for every path, body and response
+  api/client.ts            typed openapi-fetch client (base URL /api/v1)
 ```
 
 Dependency direction: `cmd/*` → modules → `platform/*`. Platform packages never import modules. Modules never import each other's repos (spec 4.2).
@@ -63,13 +74,17 @@ Recover                a panic becomes a logged error + 500 INTERNAL
 Router                 match "METHOD /path"; record the pattern; unknown path →
   │                    404 NOT_FOUND, wrong method → 405 METHOD_NOT_ALLOWED (JSON)
   ▼
-group middleware       e.g. authentication for /api/v1 (step 05)
+OpenAPI validator      /api/v1 operations only: body ≤ 1 MB, then check the request
+  │                    against backend/api/openapi.yaml → 400 with per-field details
+  ▼
+strict handler         generated: decodes into typed request objects
   │
   ▼
-handler                DecodeJSON → service → WriteJSON, or WriteError(err)
+module handler         service call → typed response, or return err
+                       (auth middleware joins in step 05)
 ```
 
-Errors flow back as values: a service returns an `*apperr.Error` (or any error), the handler calls `httpx.WriteError`, which picks the HTTP status from the error's kind and writes the JSON error body (spec 16.3). Details: [modules/platform.md](modules/platform.md).
+Errors flow back as values: a service returns an `*apperr.Error` (or any error), the strict handler returns it, and `httpx.WriteError` picks the HTTP status from the error's kind and writes the JSON error body (spec 16.3). Details: [modules/platform.md](modules/platform.md), [learn/contract-first-api.md](learn/contract-first-api.md).
 
 ## 4. Startup and shutdown of `api`
 

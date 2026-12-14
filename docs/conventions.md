@@ -85,6 +85,15 @@ Rules:
 - Primary keys are `uuid DEFAULT uuidv7()`; times are `timestamptz` and are UTC in Go.
 - State changes are conditional updates (`WHERE status = <expected>`); the affected-row count decides success (ADR-0003).
 
+## 3a. API contract
+
+- The OpenAPI file `backend/api/openapi.yaml` changes first; code follows (ADR-0011). Every route under `/api/v1` comes from it; none are registered by hand.
+- Each operation has an `operationId` (camelCase verb + noun: `placeHold`, `getEvent`), a `summary`, a tag naming the owning module, and `default: $ref: '#/components/responses/Error'`.
+- JSON field names are `snake_case`. Request schemas set `additionalProperties: false` (enforced by `internal/apigen/spec_test.go`).
+- Validation rules (required, lengths, ranges, enums, formats) are written in the schema, not repeated in handlers.
+- Strict handlers return a typed success response or an error; they never write error JSON.
+- Generated files (`internal/apigen/apigen.gen.go`, `frontend/src/api/schema.gen.ts`) are committed with the spec change (`task gen`), never edited by hand.
+
 ## 4. Tests
 
 | Kind | Where | Runs |
@@ -92,6 +101,7 @@ Rules:
 | Unit | `*_test.go`, no Docker | `task test:go` and with `go test -short` |
 | Integration | `*_test.go` using `platform/dbtest` (one fresh database per test) | `task test:go` (needs Docker); skipped by `task test:go:short` |
 | Concurrency, chaos | integration tests named `TestConcurrent...`, `TestChaos...` | `task test:go`; invariant checker afterwards |
+| Contract | API tests in `cmd/api` check every response with `oapi.ValidateResponse` | `task test:go` |
 | Frontend | `*.test.ts(x)` next to the component | `task test:fe` |
 
 - Table-driven tests for anything with more than two cases.
@@ -103,6 +113,7 @@ Rules:
 
 - TypeScript `strict`. No `any` without a comment saying why.
 - Lint: **oxlint** with `--deny-warnings`. Format: **Prettier** (`.prettierrc.json`). See ADR-0009 for why not ESLint.
+- Talk to the backend only through `src/api/client.ts` (`api.GET(...)`, `api.POST(...)`), whose types come from the OpenAPI spec. Do not write request or response types by hand.
 - Server data through TanStack Query; client state through Zustand; never copy server data into Zustand.
 - Seat statuses live outside React (spec 17.2).
 - Tests with Vitest and Testing Library query by role and label, the way a user finds things.
