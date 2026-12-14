@@ -1,0 +1,40 @@
+# sqlc turns the SQL in db/queries/<module>.sql into type-safe Go.
+# Each module gets its own generated package containing only its own queries,
+# so a module cannot call another module's SQL (docs/spec.md section 4.2).
+# The schema is the migrations folder, so generated types always match it.
+# Regenerate with `task gen`; CI fails if the committed code is stale.
+version: "2"
+
+overrides:
+  go:
+    overrides:
+      - db_type: uuid
+        go_type: github.com/google/uuid.UUID
+      - db_type: uuid
+        nullable: true
+        go_type:
+          import: github.com/google/uuid
+          type: UUID
+          pointer: true
+      - db_type: timestamptz
+        go_type: time.Time
+      - db_type: timestamptz
+        nullable: true
+        go_type:
+          import: time
+          type: Time
+          pointer: true
+
+sql:
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/auth.sql
+    gen:
+      go:
+        package: authdb
+        out: internal/auth/authdb
+        sql_package: pgx/v5
+        emit_json_tags: false
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
