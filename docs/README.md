@@ -8,8 +8,8 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | [roadmap.md](roadmap.md) | The 37 build steps and their status |
 | [adr/](adr/README.md) | Architecture decision records: why each important choice was made |
 | [steps/](steps/) | One log per build step: what was built, how to verify it, review checklist |
-| conventions.md | Code style, errors, tests, commits (added in step 01) |
-| runbook.md | How to run, test, reset and debug (added in step 01) |
+| [conventions.md](conventions.md) | Code style, errors, tests, SQL, git, documentation duties |
+| [runbook.md](runbook.md) | How to set up, run, test, reset and troubleshoot |
 | architecture.md | Diagrams of processes, modules and flows (grows from step 02) |
 | modules/ | One page per backend module (added as each module is built) |
 | learn/ | Short explainers of the concepts used, linked to our code (added as each concept appears) |

@@ -68,13 +68,13 @@ The exact load reached is whatever we measure (section 19). The README reports m
 | Logging | `log/slog` JSON |
 | Metrics and tracing | prometheus/client_golang; OpenTelemetry (otelhttp, otelpgx, redisotel) exported to Jaeger |
 | Backend tests | `testing` + testify, testcontainers-go |
-| Frontend | React 19, TypeScript, Vite, React Router, TanStack Query v5, Zustand, Tailwind v4, shadcn/ui, Recharts, a ZXing-based QR scanner |
+| Frontend | React 19, TypeScript 7, Vite, React Router, TanStack Query v5, Zustand, Tailwind v4, shadcn/ui, Recharts, a ZXing-based QR scanner |
 | Frontend API client | openapi-fetch with types from openapi-typescript |
 | Seat map | custom Canvas 2D renderer |
 | Frontend tests | Vitest, React Testing Library, MSW, Playwright |
 | Infrastructure | Docker Compose, Prometheus, Grafana, postgres_exporter, redis_exporter, Jaeger, Mailpit |
 | Load testing | k6 (arrival-rate executors) |
-| Tooling | Taskfile (go-task), golangci-lint, pnpm, GitHub Actions publishing to GitHub Container Registry |
+| Tooling | Taskfile (go-task), golangci-lint, oxlint, Prettier, pnpm, GitHub Actions publishing to GitHub Container Registry (ADR-0009) |
 
 Deliberately not used: an ORM, Kafka or RabbitMQ, microservices, Kubernetes, Next.js, Redux. The README explains each.
 
@@ -1243,6 +1243,7 @@ Run from a different machine than the system under test. Every run ends with the
 | 18 | Scope | `BLOCKED` seats, `audit_log`, materialized view, two seat-map renderers, SVG | Dropped (future work) | Complexity without proof value |
 | 19 | Stack | chi, React 18, Go 1.22, Postgres 16, Redis 7 | Standard library router, React 19, Go 1.27, Postgres 19, Redis 8; + exporters, Jaeger, Taskfile | Current versions; observability gaps; Windows-friendly tasks |
 | 20 | Load test | "10,000 concurrent" | Arrival-rate scenarios from a separate machine; claims match what is measured | Honest numbers |
+| 21 | Frontend lint | ESLint (stack discussion) | oxlint + Prettier; TypeScript 7 | typescript-eslint does not support TypeScript 7 (ADR-0009) |
 
 ---
 
