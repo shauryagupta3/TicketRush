@@ -1,0 +1,173 @@
+# Every command for working on TicketRush. Run `task` to list them.
+# Works the same on Windows (PowerShell) and Linux/macOS: Task runs commands with its own shell.
+version: "3"
+
+vars:
+  COMPOSE: docker compose -f deploy/compose.yaml --env-file .env
+
+tasks:
+  default:
+    desc: List all tasks
+    silent: true
+    cmds:
+      - task --list
+
+  env:
+    desc: Create .env from .env.example if it does not exist
+    status:
+      - test -f .env
+    cmds:
+      - cp .env.example .env
+
+  # ---------- local infrastructure ----------
+
+  up:
+    desc: Start Postgres, Redis and Mailpit and wait until healthy
+    deps: [env]
+    cmds:
+      - "{{.COMPOSE}} up -d --wait"
+
+  down:
+    desc: Stop the stack (keeps data)
+    cmds:
+      - "{{.COMPOSE}} down"
+
+  reset:
+    desc: Stop the stack and delete its data volumes
+    prompt: This deletes all local database data. Continue?
+    cmds:
+      - "{{.COMPOSE}} down -v"
+
+  ps:
+    desc: Show stack status
+    cmds:
+      - "{{.COMPOSE}} ps"
+
+  logs:
+    desc: "Follow logs (optionally one service: task logs -- postgres)"
+    cmds:
+      - "{{.COMPOSE}} logs -f {{.CLI_ARGS}}"
+
+  psql:
+    desc: Open psql in the Postgres container
+    interactive: true
+    cmds:
+      - "{{.COMPOSE}} exec postgres psql -U ticketrush -d ticketrush"
+
+  # ---------- frontend ----------
+
+  fe:install:
+    desc: Install frontend dependencies
+    dir: frontend
+    cmds:
+      - pnpm install --frozen-lockfile
+
+  fe:dev:
+    desc: Run the frontend dev server on http://localhost:5173
+    dir: frontend
+    cmds:
+      - pnpm dev
+
+  # ---------- quality gates ----------
+
+  fmt:
+    desc: Format Go and frontend code
+    cmds:
+      - task: fmt:go
+      - task: fmt:fe
+
+  fmt:go:
+    dir: backend
+    cmds:
+      - golangci-lint fmt ./...
+
+  fmt:fe:
+    dir: frontend
+    cmds:
+      - pnpm format
+
+  lint:
+    desc: Lint Go and frontend code
+    cmds:
+      - task: lint:go
+      - task: lint:fe
+
+  lint:go:
+    dir: backend
+    cmds:
+      - golangci-lint run ./...
+
+  lint:fe:
+    dir: frontend
+    cmds:
+      - pnpm lint
+      - pnpm format:check
+
+  typecheck:
+    desc: Type-check the frontend
+    dir: frontend
+    cmds:
+      - pnpm typecheck
+
+  test:
+    desc: Run Go and frontend tests
+    cmds:
+      - task: test:go
+      - task: test:fe
+
+  test:go:
+    dir: backend
+    cmds:
+      - go test ./... {{.CLI_ARGS}}
+
+  test:fe:
+    dir: frontend
+    cmds:
+      - pnpm test
+
+  build:
+    desc: Build Go binaries and the frontend
+    cmds:
+      - task: build:go
+      - task: build:fe
+
+  build:go:
+    dir: backend
+    cmds:
+      - go build ./...
+
+  build:fe:
+    dir: frontend
+    cmds:
+      - pnpm build
+
+  compose:check:
+    desc: Validate the Compose file
+    deps: [env]
+    cmds:
+      - "{{.COMPOSE}} config --quiet"
+
+  check:
+    desc: Run everything CI runs (lint, typecheck, tests, build, compose check)
+    cmds:
+      - task: lint
+      - task: typecheck
+      - task: build:go
+      - task: test
+      - task: build:fe
+      - task: compose:check
+
+  tools:
+    desc: Show versions of every tool the project uses
+    silent: true
+    cmds:
+      - go version
+      - golangci-lint version
+      - cd backend && go tool oapi-codegen --version
+      - sqlc version
+      - migrate -version
+      - node --version
+      - pnpm --version
+      - docker --version
+      - docker compose version
+      - k6 version

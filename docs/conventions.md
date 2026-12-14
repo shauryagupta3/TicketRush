@@ -1,0 +1,121 @@
+# Conventions
+
+Rules for code, tests, SQL, git and docs. Reviews check against this page. If a rule turns out wrong, change it here in the same branch as the code that needs the change.
+
+## 1. Repository layout
+
+```
+ticketrush/
+  backend/                     one Go module (github.com/shauryagupta3/TicketRush/backend)
+    cmd/
+      api/                     HTTP + WebSocket server            (step 02)
+      worker/                  background jobs                     (step 13)
+      mockgateway/             fake payment provider               (step 17)
+      seed/                    demo and load-test data             (step 07)
+      invcheck/                invariant checker                   (step 14)
+    internal/
+      <module>/                one folder per module (spec section 4.2)
+      platform/                shared infrastructure, no business rules
+    db/
+      migrations/              golang-migrate up/down files        (step 03)
+      queries/                 sqlc input, one file per module     (step 03)
+    api/openapi.yaml           the HTTP contract                   (step 04)
+  frontend/                    Vite + React + TypeScript
+  loadtest/                    k6 scripts and invariant SQL        (step 15)
+  deploy/                      compose.yaml, Prometheus, Grafana
+  docs/                        everything you read to understand the system
+  .github/workflows/           CI
+  Taskfile.yml                 every command (`task` lists them)
+```
+
+Folders are created by the step that first needs them, never empty in advance.
+
+## 2. Go
+
+### 2.1 Module structure
+
+Each `internal/<module>/` contains:
+
+| File | Holds |
+|---|---|
+| `doc.go` | Package comment: purpose, owned tables, spec sections |
+| `handler.go` | HTTP handlers: decode, call the service, encode. No business rules, no SQL |
+| `service.go` | Business rules and transactions. The only exported entry points other modules use |
+| `repo.go` | Thin wrapper over the sqlc-generated queries for this module |
+| `errors.go` | Typed domain errors (`var ErrHoldExpired = ...`) |
+| `*_test.go` | Unit tests next to the code; integration tests in the same package |
+
+Rules:
+
+- A module writes only its own tables (spec 4.2). It reads another module's data through that module's service interface.
+- A module that needs another module declares a **small interface in its own package** with only the methods it uses, and receives the implementation in its constructor.
+- Cross-module transactions: the orchestrating service opens the transaction and passes the `db.Tx` handle into the other services' methods.
+- No package-level mutable state, no `init()` side effects. Everything is constructed in `cmd/*/main.go` and passed down.
+
+### 2.2 Context, errors and logging
+
+- Every function that does I/O takes `ctx context.Context` as its first argument.
+- Wrap errors with context: `fmt.Errorf("place hold %s: %w", holdID, err)`. Compare with `errors.Is` / `errors.As`, never by string.
+- Domain errors are mapped to API error codes in exactly one place (`platform/httpx`). Handlers never write error JSON themselves.
+- Log with `slog` from the request context (it carries `request_id` and IDs). Log at the boundary where an error is handled, not at every level it passes through.
+- Never log secrets, tokens, password hashes or full webhook signatures.
+
+### 2.3 Comments
+
+- Every exported identifier has a Go doc comment starting with its name.
+- Comments explain **why** (a constraint, a race, a spec rule), not what the next line does.
+- Every query that takes row locks has a comment naming the rows it locks and its position in the global lock order (spec 7.2).
+
+### 2.4 Style
+
+- `golangci-lint fmt` (gofmt + goimports with local imports grouped last) and `golangci-lint run` must be clean. Config: `backend/.golangci.yml`.
+- Names follow Go conventions: short receivers, no stutter (`inventory.Service`, not `inventory.InventoryService`), initialisms upper-case (`userID`, `HTTPServer`).
+- Money is `int64` paise. Times are `time.Time` in UTC; database comparisons use Postgres `now()` (spec 7.4).
+
+## 3. SQL and migrations
+
+- All SQL lives in `backend/db/queries/<module>.sql` and is compiled by sqlc. No SQL strings in Go code, except in tests that check invariants.
+- Migration files: `NNNNNN_short_description.up.sql` and `.down.sql`. Every up has a working down. Never edit a migration that is merged; add a new one.
+- Constraints first: if the database can enforce a rule (unique, check, foreign key), it must, even when the code also checks.
+- State changes are conditional updates (`WHERE status = <expected>`); the affected-row count decides success (ADR-0003).
+
+## 4. Tests
+
+| Kind | Where | Runs |
+|---|---|---|
+| Unit | `*_test.go`, no Docker | `task test:go` and with `go test -short` |
+| Integration | `*_test.go` using the testcontainers helper (step 03) | `task test:go` (needs Docker); skipped with `-short` |
+| Concurrency, chaos | integration tests named `TestConcurrent...`, `TestChaos...` | `task test:go`; invariant checker afterwards |
+| Frontend | `*.test.ts(x)` next to the component | `task test:fe` |
+
+- Table-driven tests for anything with more than two cases.
+- Test names say the behaviour: `TestPlaceHold_RejectsSeventhSeat`.
+- Every bug fix adds a test that fails without the fix.
+- The race detector runs in CI (`go test -race`). It needs a C compiler, which this Windows machine does not have, so locally it runs only in CI or WSL.
+
+## 5. Frontend
+
+- TypeScript `strict`. No `any` without a comment saying why.
+- Lint: **oxlint** with `--deny-warnings`. Format: **Prettier** (`.prettierrc.json`). See ADR-0009 for why not ESLint.
+- Server data through TanStack Query; client state through Zustand; never copy server data into Zustand.
+- Seat statuses live outside React (spec 17.2).
+- Tests with Vitest and Testing Library query by role and label, the way a user finds things.
+
+## 6. Git
+
+- One branch per step: `step/NN-short-name`, created from the previous step's branch or `main`.
+- Commits follow Conventional Commits: `feat(inventory): place holds`, `fix(auth): ...`, `docs: ...`, `test: ...`, `chore: ...`, `ci: ...`.
+- A step is merged into `main` with `git merge --no-ff` after review approval.
+- Nothing is pushed to GitHub without the owner's go-ahead.
+- `.env` is never committed; `.env.example` lists every variable.
+
+## 7. Documentation duties of every step
+
+| Always | When relevant |
+|---|---|
+| `docs/steps/NN-name.md` with a review checklist | `docs/modules/<module>.md` for a new or changed module |
+| Roadmap status | An ADR for any decision with real alternatives |
+| | `docs/spec.md` if behaviour differs from the spec |
+| | `docs/learn/<concept>.md` when a new concept first appears |
+| | `docs/runbook.md` for new commands, ports or services |
+| | `.env.example` for new settings |

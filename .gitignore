@@ -1,0 +1,28 @@
+# Secrets and local config
+.env
+*.local
+
+# Go
+backend/bin/
+*.exe
+*.test
+*.out
+coverage.*
+
+# Node
+node_modules/
+frontend/dist/
+frontend/coverage/
+*.tsbuildinfo
+
+# Test and load-test output
+playwright-report/
+test-results/
+loadtest/out/
+
+# Editors and OS
+.idea/
+.vscode/*
+!.vscode/extensions.json
+.DS_Store
+Thumbs.db

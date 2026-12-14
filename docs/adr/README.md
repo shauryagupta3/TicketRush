@@ -14,3 +14,4 @@ New ADRs copy [0000-template.md](0000-template.md) and take the next number.
 | [0006](0006-payment-attempts-and-retries.md) | Payment attempts and retries on the same order | Accepted | 00 |
 | [0007](0007-waiting-room-lobby-rate-and-cap.md) | Waiting room: random lobby draw, rate plus cap, gated seat map | Accepted | 00 |
 | [0008](0008-per-seat-versions-for-realtime.md) | Per-seat versions instead of stream sequence numbers | Accepted | 00 |
+| [0009](0009-tooling.md) | Tooling: Taskfile, pinned Go tools, oxlint and TypeScript 7 | Accepted | 01 |
