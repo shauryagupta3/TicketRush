@@ -56,13 +56,15 @@ Rules:
 
 - Every function that does I/O takes `ctx context.Context` as its first argument.
 - Wrap errors with context: `fmt.Errorf("place hold %s: %w", holdID, err)`. Compare with `errors.Is` / `errors.As`, never by string.
-- Domain errors are mapped to API error codes in exactly one place (`platform/httpx`). Handlers never write error JSON themselves.
-- Log with `slog` from the request context (it carries `request_id` and IDs). Log at the boundary where an error is handled, not at every level it passes through.
+- Errors a client may see are `*apperr.Error` values defined in the module's `errors.go` (kind + code from spec 16.3). Handlers report every error with `httpx.WriteError`; they never write error JSON or choose a status themselves.
+- Log through the injected `*slog.Logger` with the `...Context` methods (`logger.InfoContext(ctx, ...)`). Per-request attributes (`request_id`, later user and order IDs) are added to the context with `logging.With` and appear on every line automatically.
+- Log an error once, where it is handled (for requests: `WriteError`), not at every level it passes through.
 - Never log secrets, tokens, password hashes or full webhook signatures.
 
 ### 2.3 Comments
 
 - Every exported identifier has a Go doc comment starting with its name.
+- Lint suppressions (`//nolint:linter`) are allowed only with a reason after them, and are a review point.
 - Comments explain **why** (a constraint, a race, a spec rule), not what the next line does.
 - Every query that takes row locks has a comment naming the rows it locks and its position in the global lock order (spec 7.2).
 

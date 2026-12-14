@@ -3,6 +3,11 @@ version: "2"
 run:
   timeout: 5m
 
+issues:
+  # Report every issue, not just the first 3 per linter, so nothing hides from review.
+  max-issues-per-linter: 0
+  max-same-issues: 0
+
 linters:
   default: standard
   enable:
@@ -25,6 +30,8 @@ linters:
         - name: package-comments
         - name: exported
         - name: context-as-argument
+          arguments:
+            - allow-types-before: "*testing.T"
         - name: error-return
         - name: error-strings
         - name: error-naming
@@ -45,6 +52,7 @@ linters:
       - path: _test\.go
         linters:
           - gosec
+          - noctx
           - unparam
 
 formatters:

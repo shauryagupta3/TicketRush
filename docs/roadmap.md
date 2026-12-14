@@ -17,14 +17,14 @@ Status key: ✅ merged · 🔶 in review · ⬜ not started
 
 | # | Step | What gets built | Status |
 |---|---|---|---|
-| 00 | Spec v2 | `docs/spec.md`, roadmap, ADRs 0001–0008 | 🔶 |
-| 01 | Repo skeleton | Folders, Go module, Taskfile, Compose (Postgres, Redis, Mailpit), `.env.example`, golangci-lint, Vite scaffold, CI, conventions, runbook | 🔶 |
+| 00 | Spec v2 | `docs/spec.md`, roadmap, ADRs 0001–0008 | ✅ |
+| 01 | Repo skeleton | Folders, Go module, Taskfile, Compose (Postgres, Redis, Mailpit), `.env.example`, golangci-lint, Vite scaffold, CI, conventions, runbook | ✅ |
 
 ## Phase 1 — Platform and auth
 
 | # | Step | What gets built | Status |
 |---|---|---|---|
-| 02 | Platform: HTTP basics | Config, slog, request ID, error format, middleware chain, `/healthz` `/readyz`, API binary with graceful shutdown | ⬜ |
+| 02 | Platform: HTTP basics | Config, slog, request ID, error format, middleware chain, `/healthz` `/readyz`, API binary with graceful shutdown | 🔶 |
 | 03 | Platform: database | pgx pool with timeouts, `WithTx`, migrations, sqlc, testcontainers helper, `users` and `refresh_tokens` | ⬜ |
 | 04 | OpenAPI pipeline | `openapi.yaml`, oapi-codegen strict server (standard router), openapi-typescript, `task gen`, CI drift check | ⬜ |
 | 05 | Auth backend | Register, login (argon2id + limit, lockout), JWT, refresh rotation with reuse detection and grace, logout, auth and role middleware | ⬜ |

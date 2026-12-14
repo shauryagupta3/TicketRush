@@ -10,9 +10,9 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | [steps/](steps/) | One log per build step: what was built, how to verify it, review checklist |
 | [conventions.md](conventions.md) | Code style, errors, tests, SQL, git, documentation duties |
 | [runbook.md](runbook.md) | How to set up, run, test, reset and troubleshoot |
-| architecture.md | Diagrams of processes, modules and flows (grows from step 02) |
-| modules/ | One page per backend module (added as each module is built) |
-| learn/ | Short explainers of the concepts used, linked to our code (added as each concept appears) |
+| [architecture.md](architecture.md) | Map of processes, code layout and the life of a request |
+| modules/ | One page per backend module: [platform](modules/platform.md) |
+| learn/ | Short explainers linked to our code: [graceful shutdown](learn/graceful-shutdown.md) |
 
 ## Where to look when you want to know...
 
@@ -23,4 +23,6 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | Which rows does this query lock, and in what order? | spec.md section 7.2, and the comment above the query in `backend/db/queries/` |
 | What changed in a step and how do I check it? | steps/NN-name.md |
 | What does this error code mean? | spec.md section 16.3 |
+| How do I write a handler or return an error? | modules/platform.md |
+| What happens to a request from start to finish? | architecture.md section 3 |
 | How do I run something? | runbook.md |

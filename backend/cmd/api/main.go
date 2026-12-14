@@ -1,0 +1,73 @@
+// Command api runs the TicketRush HTTP server (and, from step 25, the
+// WebSocket endpoint). It reads its settings from environment variables
+// (see .env.example) and stops gracefully on Ctrl+C or SIGTERM.
+package main
+
+import (
+	"context"
+	"fmt"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/logging"
+)
+
+// readinessTimeout bounds each /readyz dependency check.
+const readinessTimeout = 2 * time.Second
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "api:", err)
+		os.Exit(1)
+	}
+}
+
+func run() error {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("invalid configuration:\n%w", err)
+	}
+	logger := logging.New(os.Stdout, cfg.Log.Level, cfg.Log.Format)
+
+	return serve(ctx, cfg, logger, nil)
+}
+
+// serve builds the API and serves it until ctx is cancelled. onListen, if not
+// nil, receives the bound address; tests listen on port 0 and need to know
+// which port they got.
+func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen func(net.Addr)) error {
+	health := httpx.NewHealth(readinessTimeout)
+
+	srv := &http.Server{
+		Handler:           newHandler(logger, health),
+		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
+		ReadTimeout:       cfg.HTTP.ReadTimeout,
+		WriteTimeout:      cfg.HTTP.WriteTimeout,
+		IdleTimeout:       cfg.HTTP.IdleTimeout,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
+
+	var lc net.ListenConfig
+	ln, err := lc.Listen(ctx, "tcp", cfg.HTTP.Addr)
+	if err != nil {
+		return fmt.Errorf("listen on %s: %w", cfg.HTTP.Addr, err)
+	}
+	logger.InfoContext(ctx, "api listening",
+		slog.String("addr", ln.Addr().String()),
+		slog.String("env", cfg.Env))
+	if onListen != nil {
+		onListen(ln.Addr())
+	}
+
+	return httpx.Serve(ctx, srv, ln, cfg.HTTP.ShutdownTimeout, health.SetDraining, logger)
+}
