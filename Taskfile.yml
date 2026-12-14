@@ -59,10 +59,68 @@ tasks:
   api:
     desc: Run the API on http://localhost:8080 with settings from .env (Ctrl+C stops it gracefully)
     deps: [env]
-    dotenv: [".env"]
+    dotenv: ["{{.ROOT_DIR}}/.env"]
     dir: backend
     cmds:
       - go run ./cmd/api
+
+  # ---------- database ----------
+
+  migrate:up:
+    desc: Apply pending database migrations (DATABASE_URL from .env)
+    deps: [env]
+    dotenv: ["{{.ROOT_DIR}}/.env"]
+    dir: backend
+    cmds:
+      - go run ./cmd/migrate up
+
+  migrate:down:
+    desc: "Roll back migrations (default 1: task migrate:down -- 2)"
+    deps: [env]
+    dotenv: ["{{.ROOT_DIR}}/.env"]
+    dir: backend
+    prompt: This rolls back database migrations and can delete data. Continue?
+    cmds:
+      - go run ./cmd/migrate down {{.CLI_ARGS}}
+
+  migrate:version:
+    desc: Show the applied migration version
+    deps: [env]
+    dotenv: ["{{.ROOT_DIR}}/.env"]
+    dir: backend
+    cmds:
+      - go run ./cmd/migrate version
+
+  migrate:force:
+    desc: "Repair a dirty migration state (task migrate:force -- VERSION)"
+    deps: [env]
+    dotenv: ["{{.ROOT_DIR}}/.env"]
+    dir: backend
+    prompt: Forcing the version skips running SQL. Only use it to repair a failed migration. Continue?
+    requires:
+      vars: [CLI_ARGS]
+    cmds:
+      - go run ./cmd/migrate force {{.CLI_ARGS}}
+
+  migrate:new:
+    desc: "Create an empty up/down migration pair (task migrate:new -- create_holds)"
+    dir: backend
+    requires:
+      vars: [CLI_ARGS]
+    cmds:
+      - migrate create -ext sql -dir db/migrations -seq -digits 6 {{.CLI_ARGS}}
+
+  gen:
+    desc: Regenerate code (sqlc) after changing migrations or queries
+    dir: backend
+    cmds:
+      - sqlc generate
+
+  gen:check:
+    desc: Fail if generated code is out of date
+    dir: backend
+    cmds:
+      - sqlc diff
 
   # ---------- frontend ----------
 
@@ -126,9 +184,16 @@ tasks:
       - task: test:fe
 
   test:go:
+    desc: Go tests, including integration tests (needs Docker)
     dir: backend
     cmds:
       - go test ./... {{.CLI_ARGS}}
+
+  test:go:short:
+    desc: Go unit tests only (no Docker)
+    dir: backend
+    cmds:
+      - go test -short ./...
 
   test:fe:
     dir: frontend
@@ -158,8 +223,9 @@ tasks:
       - "{{.COMPOSE}} config --quiet"
 
   check:
-    desc: Run everything CI runs (lint, typecheck, tests, build, compose check)
+    desc: Run everything CI runs (generated code, lint, typecheck, tests, build, compose check)
     cmds:
+      - task: gen:check
       - task: lint
       - task: typecheck
       - task: build:go

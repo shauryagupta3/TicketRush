@@ -12,7 +12,7 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | [runbook.md](runbook.md) | How to set up, run, test, reset and troubleshoot |
 | [architecture.md](architecture.md) | Map of processes, code layout and the life of a request |
 | modules/ | One page per backend module: [platform](modules/platform.md) |
-| learn/ | Short explainers linked to our code: [graceful shutdown](learn/graceful-shutdown.md) |
+| learn/ | Short explainers linked to our code: [graceful shutdown](learn/graceful-shutdown.md), [database timeouts](learn/database-timeouts.md), [integration tests](learn/integration-tests.md) |
 
 ## Where to look when you want to know...
 
@@ -24,5 +24,7 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | What changed in a step and how do I check it? | steps/NN-name.md |
 | What does this error code mean? | spec.md section 16.3 |
 | How do I write a handler or return an error? | modules/platform.md |
+| How do I add a table, a query or a transaction? | modules/platform.md ("db" and "Migrations and generated queries") |
+| Why did a request return SERVICE_BUSY? | learn/database-timeouts.md |
 | What happens to a request from start to finish? | architecture.md section 3 |
 | How do I run something? | runbook.md |

@@ -27,6 +27,7 @@ On this machine, sqlc and migrate live in `%LOCALAPPDATA%\Programs\devtools\bin`
 task env          # creates .env from .env.example
 task fe:install   # frontend packages
 task up           # starts Postgres, Redis, Mailpit and waits until healthy
+task migrate:up   # creates the tables
 task check        # everything CI runs
 ```
 
@@ -40,6 +41,12 @@ task check        # everything CI runs
 | `task logs -- postgres` | Follow one service's logs (omit the name for all) |
 | `task psql` | psql shell in the database |
 | `task api` | Run the API at http://localhost:8080 with settings from `.env`; Ctrl+C stops it gracefully |
+| `task migrate:up` | Apply pending migrations to the local database |
+| `task migrate:version` | Show the applied migration version |
+| `task migrate:down -- N` | Roll back N migrations (asks first; default 1) |
+| `task migrate:new -- name` | Create an empty `NNNNNN_name.up.sql` / `.down.sql` pair |
+| `task gen` | Regenerate sqlc code after changing migrations or queries |
+| `task test:go:short` | Go unit tests only, no Docker, a few seconds |
 | `task fe:dev` | Frontend dev server at http://localhost:5173 |
 | `task fmt` | Format Go and frontend code |
 | `task lint` | Lint Go and frontend code |
@@ -67,8 +74,18 @@ Locally logs are text (`LOG_FORMAT=text`); elsewhere JSON. Every request produce
 
 ## 5. Resetting
 
-- `task reset` stops the stack and deletes the database volume (asks first).
+- `task reset` stops the stack and deletes the database volume (asks first). Run `task up` and `task migrate:up` afterwards.
 - Redis keeps nothing on disk in development, so restarting it empties it.
+
+## 5a. Looking inside the database
+
+```sql
+-- in task psql
+\dt                                   -- tables
+SELECT * FROM schema_migrations;      -- applied version, dirty flag
+SELECT application_name, state, query FROM pg_stat_activity WHERE application_name LIKE 'ticketrush%';
+SHOW lock_timeout;                    -- per-session settings (the api sets its own on each connection)
+```
 
 ## 6. Troubleshooting
 
@@ -82,3 +99,9 @@ Locally logs are text (`LOG_FORMAT=text`); elsewhere JSON. Every request produce
 | `go test -race` fails with "cgo" or "C compiler" | No C compiler on Windows; the race detector runs in CI (or in WSL) |
 | `task api` fails with "listen on :8080 ... address already in use" | Another API is still running, or another program uses 8080: stop it, or set `HTTP_ADDR` in `.env` |
 | `task api` fails with "invalid configuration" | The message lists every bad setting; fix them in `.env` |
+| `required environment variable "DATABASE_URL" is not set` | Your `.env` predates step 03: copy the database lines from `.env.example` |
+| `task api` fails with "connect to database" | `task up` (Postgres not running), or wrong `DATABASE_URL` |
+| `/readyz` returns 503 with a `postgres` error | Postgres is down or unreachable; the API recovers by itself when it is back |
+| API errors mention `relation "users" does not exist` | `task migrate:up` |
+| `migrate` reports "Dirty database version N" | A migration failed halfway: fix the SQL or the database by hand, then `task migrate:force -- N-1` (or N if it fully applied) and `task migrate:up` |
+| Integration tests fail with Docker / reaper errors | Start Docker Desktop; or run `task test:go:short` to skip them |

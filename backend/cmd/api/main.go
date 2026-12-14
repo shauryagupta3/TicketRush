@@ -1,6 +1,7 @@
 // Command api runs the TicketRush HTTP server (and, from step 25, the
 // WebSocket endpoint). It reads its settings from environment variables
-// (see .env.example) and stops gracefully on Ctrl+C or SIGTERM.
+// (see .env.example), refuses to start if the database is unreachable, and
+// stops gracefully on Ctrl+C or SIGTERM.
 package main
 
 import (
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/logging"
 )
@@ -46,7 +48,16 @@ func run() error {
 // nil, receives the bound address; tests listen on port 0 and need to know
 // which port they got.
 func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen func(net.Addr)) error {
-	health := httpx.NewHealth(readinessTimeout)
+	database, err := db.Open(ctx, cfg.DB, "ticketrush-api")
+	if err != nil {
+		return err
+	}
+	// Runs after Serve returns, i.e. after in-flight requests have finished.
+	defer database.Close()
+
+	health := httpx.NewHealth(readinessTimeout,
+		httpx.Check{Name: "postgres", Run: database.Ping},
+	)
 
 	srv := &http.Server{
 		Handler:           newHandler(logger, health),

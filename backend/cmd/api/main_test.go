@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/dbtest"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/logging"
 )
@@ -41,7 +42,11 @@ func (b *syncBuffer) String() string {
 // TestAPI boots the real API on a random port, calls it over HTTP, then shuts
 // it down the way Ctrl+C would.
 func TestAPI(t *testing.T) {
-	cfg, err := config.LoadFrom(map[string]string{"APP_ENV": "test", "HTTP_ADDR": "127.0.0.1:0"})
+	cfg, err := config.LoadFrom(map[string]string{
+		"APP_ENV":      "test",
+		"HTTP_ADDR":    "127.0.0.1:0",
+		"DATABASE_URL": dbtest.URL(t),
+	})
 	require.NoError(t, err)
 
 	var logs syncBuffer
@@ -69,9 +74,10 @@ func TestAPI(t *testing.T) {
 		assert.NotEmpty(t, res.header.Get(httpx.HeaderRequestID))
 	})
 
-	t.Run("readyz", func(t *testing.T) {
+	t.Run("readyz checks postgres", func(t *testing.T) {
 		res := call(t, base+"/readyz", "")
 		assert.Equal(t, http.StatusOK, res.status)
+		assert.JSONEq(t, `{"status":"ready","checks":{"postgres":"ok"}}`, string(res.body))
 	})
 
 	t.Run("unknown API route is a JSON 404 with the request ID", func(t *testing.T) {
@@ -98,6 +104,21 @@ func TestAPI(t *testing.T) {
 	assert.Contains(t, out, `"request_id":"req-from-test"`)
 	assert.Contains(t, out, `"route":"unmatched"`)
 	assert.Contains(t, out, `"msg":"shutdown complete"`)
+}
+
+func TestAPI_RefusesToStartWithoutDatabase(t *testing.T) {
+	cfg, err := config.LoadFrom(map[string]string{
+		"APP_ENV":      "test",
+		"HTTP_ADDR":    "127.0.0.1:0",
+		"DATABASE_URL": "postgres://u:p@127.0.0.1:1/none?sslmode=disable&connect_timeout=2",
+	})
+	require.NoError(t, err)
+
+	started := false
+	err = serve(context.Background(), cfg, logging.Discard(), func(net.Addr) { started = true })
+
+	assert.ErrorContains(t, err, "connect to database")
+	assert.False(t, started, "must not listen when the database is down")
 }
 
 type response struct {
