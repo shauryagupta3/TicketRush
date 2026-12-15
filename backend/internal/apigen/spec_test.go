@@ -61,6 +61,24 @@ func TestSpec_EveryOperationIsDocumented(t *testing.T) {
 	}
 }
 
+// Security must be a visible decision on every operation: `[]` for public,
+// `[{bearerAuth: []}]` for logged-in users. Inheriting a document default
+// would hide it from the reader.
+func TestSpec_EveryOperationStatesItsSecurity(t *testing.T) {
+	doc := spec(t)
+	for _, o := range operations(doc) {
+		name := o.method + " " + o.path
+		if !assert.NotNil(t, o.op.Security, "%s: set `security: []` (public) or `security: [{bearerAuth: []}]`", name) {
+			continue
+		}
+		for _, requirement := range *o.op.Security {
+			for scheme := range requirement {
+				assert.Contains(t, doc.Components.SecuritySchemes, scheme, "%s: unknown security scheme %q", name, scheme)
+			}
+		}
+	}
+}
+
 func TestSpec_EveryOperationDocumentsErrors(t *testing.T) {
 	for _, o := range operations(spec(t)) {
 		def := o.op.Responses.Default()

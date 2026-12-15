@@ -15,20 +15,152 @@ info:
     - Every request body schema sets `additionalProperties: false`, so a
       misspelled field is rejected instead of silently ignored.
     - Times are RFC 3339 in UTC. Money is integer paise.
+    - Every operation states its `security` explicitly: `[{bearerAuth: []}]`
+      for logged-in users, `[]` for public operations.
+
+    Authentication (docs/spec.md 16.1): log in or register to get a
+    short-lived access token (send it as `Authorization: Bearer <token>`)
+    and a refresh token in the `tr_refresh` cookie (HttpOnly, sent only to
+    /api/v1/auth). Call /auth/refresh to get a new access token.
 servers:
   - url: /api/v1
 
 tags:
   - name: meta
     description: Information about the running service.
+  - name: auth
+    description: Accounts, login and sessions.
 
 paths:
+  /auth/register:
+    post:
+      operationId: registerUser
+      tags: [auth]
+      summary: Create an account and log in
+      description: |
+        Creates a customer account and starts a session, exactly like a
+        successful login. Organizer and admin accounts are created by an
+        admin, never by registration.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Account created; the refresh token is in the `tr_refresh` cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetRefreshCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /auth/login:
+    post:
+      operationId: loginUser
+      tags: [auth]
+      summary: Log in with email and password
+      description: |
+        Wrong email and wrong password give the same error, so the endpoint
+        does not reveal which emails have accounts. After 5 failed attempts
+        in a row the account is locked for 15 minutes (ACCOUNT_LOCKED, with
+        Retry-After).
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Logged in; the refresh token is in the `tr_refresh` cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetRefreshCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /auth/refresh:
+    post:
+      operationId: refreshSession
+      tags: [auth]
+      summary: Exchange the refresh cookie for a new access token
+      description: |
+        The refresh token is single-use: every call returns a new one in the
+        cookie. Presenting an already used token more than 30 seconds after
+        it was used counts as theft and ends every session of that login.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "200":
+          description: New access token; a new refresh token is in the `tr_refresh` cookie.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetRefreshCookie"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Session"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /auth/logout:
+    post:
+      operationId: logoutSession
+      tags: [auth]
+      summary: End the session
+      description: |
+        Revokes every refresh token of this login and clears the cookie.
+        Always succeeds, even without a valid cookie, so it is safe to call
+        twice or after the access token expired.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/RefreshCookie"
+      responses:
+        "204":
+          description: Logged out; the cookie is cleared.
+          headers:
+            Set-Cookie:
+              $ref: "#/components/headers/SetRefreshCookie"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /me:
+    get:
+      operationId: getMe
+      tags: [auth]
+      summary: The logged-in user
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: The user the access token belongs to.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Error"
+
   /version:
     get:
       operationId: getVersion
       tags: [meta]
       summary: Build and runtime information
       description: Which build is running, in which environment, and the server's clock.
+      security: []
       responses:
         "200":
           description: The running build.
@@ -40,6 +172,31 @@ paths:
           $ref: "#/components/responses/Error"
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Access token from /auth/login, /auth/register or /auth/refresh. Valid for 15 minutes.
+
+  parameters:
+    RefreshCookie:
+      name: tr_refresh
+      in: cookie
+      required: false
+      description: The refresh token, set by the server. Never readable by JavaScript.
+      schema:
+        type: string
+        maxLength: 128
+
+  headers:
+    SetRefreshCookie:
+      description: |
+        `tr_refresh=<token>; Path=/api/v1/auth; HttpOnly; Secure; SameSite=Strict; Max-Age=<seconds>`
+        (Max-Age=0 clears it).
+      schema:
+        type: string
+
   responses:
     Error:
       description: |
@@ -51,6 +208,73 @@ components:
             $ref: "#/components/schemas/ErrorBody"
 
   schemas:
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+          minLength: 3
+          maxLength: 254
+          example: ana@example.com
+        password:
+          type: string
+          minLength: 10
+          maxLength: 128
+          description: 10 to 128 characters. No rules about character types (NIST SP 800-63B).
+
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    Session:
+      type: object
+      additionalProperties: false
+      required: [access_token, token_type, expires_in, user]
+      properties:
+        access_token:
+          type: string
+          description: "Send as `Authorization: Bearer <access_token>`."
+        token_type:
+          type: string
+          enum: [Bearer]
+        expires_in:
+          type: integer
+          description: Seconds until the access token expires.
+          example: 900
+        user:
+          $ref: "#/components/schemas/User"
+
+    User:
+      type: object
+      additionalProperties: false
+      required: [id, email, role, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+          example: ana@example.com
+        role:
+          type: string
+          enum: [customer, organizer, admin]
+        created_at:
+          type: string
+          format: date-time
+
     Version:
       type: object
       additionalProperties: false
