@@ -11,8 +11,8 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | [conventions.md](conventions.md) | Code style, errors, tests, SQL, git, documentation duties |
 | [runbook.md](runbook.md) | How to set up, run, test, reset and troubleshoot |
 | [architecture.md](architecture.md) | Map of processes, code layout and the life of a request |
-| modules/ | One page per backend module: [platform](modules/platform.md) |
-| learn/ | Short explainers linked to our code: [graceful shutdown](learn/graceful-shutdown.md), [database timeouts](learn/database-timeouts.md), [integration tests](learn/integration-tests.md), [contract-first API](learn/contract-first-api.md) |
+| modules/ | One page per backend module: [platform](modules/platform.md), [auth](modules/auth.md) |
+| learn/ | Short explainers linked to our code: [graceful shutdown](learn/graceful-shutdown.md), [database timeouts](learn/database-timeouts.md), [integration tests](learn/integration-tests.md), [contract-first API](learn/contract-first-api.md), [refresh-token rotation](learn/refresh-token-rotation.md) |
 
 ## Where to look when you want to know...
 
@@ -26,6 +26,7 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | How do I write a handler or return an error? | modules/platform.md |
 | How do I add a table, a query or a transaction? | modules/platform.md ("db" and "Migrations and generated queries") |
 | How do I add or change an endpoint? | learn/contract-first-api.md |
+| How does login / logout / "who is calling" work? | modules/auth.md, learn/refresh-token-rotation.md |
 | Why did a request return SERVICE_BUSY? | learn/database-timeouts.md |
 | What happens to a request from start to finish? | architecture.md section 3 |
 | How do I run something? | runbook.md |

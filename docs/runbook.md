@@ -90,6 +90,17 @@ SELECT application_name, state, query FROM pg_stat_activity WHERE application_na
 SHOW lock_timeout;                    -- per-session settings (the api sets its own on each connection)
 ```
 
+## 5b. Trying the API by hand
+
+```powershell
+# curl.exe keeps cookies in a file, like a browser would
+'{"email":"ana@example.com","password":"correct horse battery"}' | Out-File -Encoding ascii body.json
+curl.exe -s -c jar.txt -b jar.txt -H "Content-Type: application/json" --data-binary "@body.json" http://localhost:8080/api/v1/auth/register
+curl.exe -s -H "Authorization: Bearer <access_token from the answer>" http://localhost:8080/api/v1/me
+curl.exe -s -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/auth/refresh
+curl.exe -s -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/auth/logout
+```
+
 ## 6. Troubleshooting
 
 | Symptom | Cause and fix |
@@ -112,3 +123,6 @@ SHOW lock_timeout;                    -- per-session settings (the api sets its 
 | `cmd/api` does not compile: `server does not implement apigen.StrictServerInterface (missing method X)` | An operation was added to the spec; implement method X on the owning module's handler |
 | `pnpm gen:api` is slow the first time | It downloads openapi-typescript and TypeScript 5.9 into pnpm's cache once (ADR-0011) |
 | Frontend shows "The API is not reachable" | Start `task api`; the dev server proxies `/api` to port 8080 |
+| `required environment variable "JWT_SECRET" is not set` | Your `.env` predates step 05: copy the auth lines from `.env.example` |
+| Login returns `ACCOUNT_LOCKED` while testing | Wait for `Retry-After`, or in `task psql`: `UPDATE users SET locked_until = NULL, failed_logins = 0 WHERE email = '...';` |
+| Refresh always returns 401 from a tool (not a browser) | The cookie is `Secure`: tools other than browsers and curl may not send it over `http://`. Use `http://localhost` (not 127.0.0.1) with curl, or set `AUTH_COOKIE_SECURE=false` locally |

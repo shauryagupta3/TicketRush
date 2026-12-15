@@ -12,6 +12,7 @@ Shared infrastructure with no business rules. Every other module builds on it.
 | `platform/dbtest` | A fresh migrated Postgres database per integration test | step 03 |
 | `platform/oapi` | Request validation against the OpenAPI spec, strict-server error handlers, response checks for contract tests | step 04 |
 | `platform/buildinfo` | Version, git commit and Go version of the running binary | step 04 |
+| `platform/identity` | The authenticated caller (principal) in the request context; role checks | step 05 |
 
 Related, outside `internal/platform`: `backend/db/migrations` (SQL files + runner), `backend/db/queries` (sqlc input), `backend/cmd/migrate`.
 
@@ -193,6 +194,16 @@ Also `IsCheckViolation`, `IsForeignKeyViolation`, `IsNoRows`.
 | `ValidateResponse(ctx, doc, req, status, header, body)` | For tests: is this response allowed by the spec? Also returns whether the request matched a spec operation, so tests can insist the check ran |
 
 Field keys in `details.fields`: body fields by JSON path (`seats`, `address.city`, `seats.1`), parameters as `query.limit`, `path.id`. `uuid` accepts every UUID version (kin-openapi's default only allows v1–v5); `email` uses kin-openapi's loose check (the auth module validates more).
+
+`AuthRequirements(doc)` and `RequiresAuth(table)` turn each operation's `security` into the per-route check the auth middleware uses (unknown routes: protected).
+
+## identity — who is calling
+
+`identity.With(ctx, principal)` (set by the auth middleware), `identity.From(ctx)`, and `identity.Require(ctx, roles...)`, which returns `UNAUTHENTICATED` or `FORBIDDEN`. Roles: `customer`, `organizer`, `admin`. Business modules use this package, never the auth module.
+
+## httpx.Annotate — adding to the access log line
+
+The access log wraps everything, so it cannot see facts established inside (the authenticated user). Inner layers call `httpx.Annotate(ctx, slog.String(...))` and the attributes appear on the request's `http request` line.
 
 ## buildinfo
 

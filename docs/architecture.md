@@ -39,8 +39,10 @@ backend/
     httpx/                 middleware, router, JSON, error responses, health, graceful shutdown
     db/                    connection pool, session timeouts, WithTx, constraint helpers
     dbtest/                a fresh migrated database per integration test
-    oapi/                  request validation and contract checks against the spec
+    oapi/                  request validation, contract checks, per-route auth requirements
     buildinfo/             version, commit, Go version
+    identity/              the authenticated caller in the request context
+  internal/auth/           accounts, login, refresh rotation, bearer middleware (modules/auth.md)
   internal/<module>/       business modules (doc.go only until their step)
   internal/<module>/<module>db/   sqlc-generated queries of that module (auth/authdb so far)
 ```
@@ -74,14 +76,16 @@ Recover                a panic becomes a logged error + 500 INTERNAL
 Router                 match "METHOD /path"; record the pattern; unknown path →
   │                    404 NOT_FOUND, wrong method → 405 METHOD_NOT_ALLOWED (JSON)
   ▼
-OpenAPI validator      /api/v1 operations only: body ≤ 1 MB, then check the request
-  │                    against backend/api/openapi.yaml → 400 with per-field details
+Authenticate           /api/v1 operations whose spec `security` asks for it: bearer
+  │                    token → principal in context + user_id in logs; else 401
+  ▼
+OpenAPI validator      body ≤ 1 MB, then check the request against
+  │                    backend/api/openapi.yaml → 400 with per-field details
   ▼
 strict handler         generated: decodes into typed request objects
   │
   ▼
 module handler         service call → typed response, or return err
-                       (auth middleware joins in step 05)
 ```
 
 Errors flow back as values: a service returns an `*apperr.Error` (or any error), the strict handler returns it, and `httpx.WriteError` picks the HTTP status from the error's kind and writes the JSON error body (spec 16.3). Details: [modules/platform.md](modules/platform.md), [learn/contract-first-api.md](learn/contract-first-api.md).
