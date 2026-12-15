@@ -7,6 +7,11 @@ export default defineConfig({
   server: {
     port: 5173,
     strictPort: true,
+    // In development the browser talks to Vite only; Vite forwards /api to the
+    // Go server. Same origin for the browser, so no CORS setup is needed.
+    proxy: {
+      '/api': 'http://localhost:8080',
+    },
   },
   test: {
     environment: 'jsdom',

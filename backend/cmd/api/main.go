@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
@@ -59,8 +60,20 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 		httpx.Check{Name: "postgres", Run: database.Ping},
 	)
 
+	doc, err := apigen.GetSpec()
+	if err != nil {
+		return fmt.Errorf("load embedded OpenAPI spec: %w", err)
+	}
+	api := server{
+		metaHandler: metaHandler{environment: cfg.Env, now: time.Now},
+	}
+	handler, err := newHandler(logger, health, doc, api, cfg.HTTP.MaxBodyBytes)
+	if err != nil {
+		return err
+	}
+
 	srv := &http.Server{
-		Handler:           newHandler(logger, health),
+		Handler:           handler,
 		ReadHeaderTimeout: cfg.HTTP.ReadHeaderTimeout,
 		ReadTimeout:       cfg.HTTP.ReadTimeout,
 		WriteTimeout:      cfg.HTTP.WriteTimeout,

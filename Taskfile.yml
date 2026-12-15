@@ -111,16 +111,34 @@ tasks:
       - migrate create -ext sql -dir db/migrations -seq -digits 6 {{.CLI_ARGS}}
 
   gen:
-    desc: Regenerate code (sqlc) after changing migrations or queries
+    desc: Regenerate all generated code (after changing migrations, queries or the OpenAPI spec)
+    cmds:
+      - task: gen:sql
+      - task: gen:api
+
+  gen:sql:
+    desc: Regenerate Go query code from backend/db/queries (sqlc)
     dir: backend
     cmds:
       - sqlc generate
 
-  gen:check:
-    desc: Fail if generated code is out of date
-    dir: backend
+  gen:api:
+    desc: Regenerate Go server code and TypeScript types from backend/api/openapi.yaml
     cmds:
-      - sqlc diff
+      - cd backend && go tool oapi-codegen -config api/oapi-codegen.yaml -o internal/apigen/apigen.gen.go api/openapi.yaml
+      - cd frontend && pnpm gen:api
+
+  gen:check:
+    desc: Fail if any generated code is out of date (regenerates into .task/ and compares)
+    vars:
+      OUT: "{{.ROOT_DIR}}/.task/gen-check"
+    cmds:
+      - cd backend && sqlc diff
+      - mkdir -p "{{.OUT}}"
+      - cd backend && go tool oapi-codegen -config api/oapi-codegen.yaml -o "{{.OUT}}/apigen.gen.go" api/openapi.yaml
+      - git diff --no-index --exit-code -- backend/internal/apigen/apigen.gen.go "{{.OUT}}/apigen.gen.go"
+      - cd frontend && pnpm openapi-ts ../backend/api/openapi.yaml -o "{{.OUT}}/schema.gen.ts"
+      - git diff --no-index --exit-code -- frontend/src/api/schema.gen.ts "{{.OUT}}/schema.gen.ts"
 
   # ---------- frontend ----------
 

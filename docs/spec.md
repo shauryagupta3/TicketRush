@@ -1016,6 +1016,7 @@ Auth column: P public, C customer (any logged-in user), O organizer (owner of th
 | POST | `/auth/refresh` | cookie | | Rotate refresh token, new access token |
 | POST | `/auth/logout` | C | | Revoke the token family |
 | GET | `/me` | C | | Current user |
+| GET | `/version` | P | | Build and runtime information, server clock |
 | GET | `/events` | P | | List: `city`, `category`, `from`, `to`, `q`, cursor |
 | GET | `/events/{id}` | P | | Details, tiers, sale state, `server_time` |
 | GET | `/events/{id}/seatmap` | P | | Static layout + tier per seat (immutable after publish; long cache) |
@@ -1094,7 +1095,9 @@ Domain errors are `*apperr.Error` values in each module's `errors.go`, each with
 
 ### 16.4 Contract
 
-`backend/api/openapi.yaml` is written first for each step. Go types and the strict server interface are generated with oapi-codegen; the frontend's types with openapi-typescript. CI fails if generated code is out of date.
+`backend/api/openapi.yaml` is written first for each step (ADR-0011). Go types and the strict server interface are generated with oapi-codegen; the frontend's types with openapi-typescript. Every request to a spec operation is validated against the spec before its handler runs; API tests check every response against it. CI fails if generated code is out of date.
+
+`GET /api/v1/version` (public) returns `version`, `commit`, `go_version`, `environment` and `server_time`; the frontend uses `server_time` to correct for clock skew.
 
 ---
 

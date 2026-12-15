@@ -31,8 +31,13 @@ jobs:
         with:
           sqlc-version: "1.31.1"
 
-      - name: Generated code is up to date
+      - name: Generated query code is up to date
         run: sqlc diff
+
+      - name: Generated API server code is up to date
+        run: |
+          go tool oapi-codegen -config api/oapi-codegen.yaml -o "$RUNNER_TEMP/apigen.gen.go" api/openapi.yaml
+          diff -u internal/apigen/apigen.gen.go "$RUNNER_TEMP/apigen.gen.go"
 
       - name: Lint
         uses: golangci/golangci-lint-action@v9
@@ -66,6 +71,12 @@ jobs:
           cache-dependency-path: frontend/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+
+      - name: Generated API types are up to date
+        run: |
+          pnpm openapi-ts ../backend/api/openapi.yaml -o "$RUNNER_TEMP/schema.gen.ts"
+          diff -u src/api/schema.gen.ts "$RUNNER_TEMP/schema.gen.ts"
+
       - run: pnpm lint
       - run: pnpm format:check
       - run: pnpm typecheck

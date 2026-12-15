@@ -1,0 +1,104 @@
+openapi: 3.0.3
+info:
+  title: TicketRush API
+  version: 0.1.0
+  description: |
+    Event ticket booking that never sells a seat twice.
+
+    This file is the contract between the backend and the frontend
+    (docs/spec.md section 16). It is written first; Go server code and
+    TypeScript types are generated from it (`task gen`), and CI fails when the
+    generated code is stale.
+
+    Conventions:
+    - Every error response uses the `ErrorBody` schema (docs/spec.md 16.3).
+    - Every request body schema sets `additionalProperties: false`, so a
+      misspelled field is rejected instead of silently ignored.
+    - Times are RFC 3339 in UTC. Money is integer paise.
+servers:
+  - url: /api/v1
+
+tags:
+  - name: meta
+    description: Information about the running service.
+
+paths:
+  /version:
+    get:
+      operationId: getVersion
+      tags: [meta]
+      summary: Build and runtime information
+      description: Which build is running, in which environment, and the server's clock.
+      responses:
+        "200":
+          description: The running build.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Version"
+        default:
+          $ref: "#/components/responses/Error"
+
+components:
+  responses:
+    Error:
+      description: |
+        Any error. The `code` field names it (docs/spec.md 16.3); the HTTP
+        status follows from the code.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorBody"
+
+  schemas:
+    Version:
+      type: object
+      additionalProperties: false
+      required: [version, commit, go_version, environment, server_time]
+      properties:
+        version:
+          type: string
+          description: Release version, or "dev" for local builds.
+          example: dev
+        commit:
+          type: string
+          description: Git commit of the build, or "unknown".
+          example: 6e38027
+        go_version:
+          type: string
+          example: go1.27.4
+        environment:
+          type: string
+          enum: [development, test, production]
+        server_time:
+          type: string
+          format: date-time
+          description: The server's current time, so clients can correct for their own clock skew.
+
+    ErrorBody:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          $ref: "#/components/schemas/ErrorPayload"
+
+    ErrorPayload:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable error name clients branch on.
+          example: SEAT_UNAVAILABLE
+        message:
+          type: string
+          description: Human-readable explanation, safe to show.
+        details:
+          type: object
+          additionalProperties: true
+          description: 'Extra structured data, for example `{"fields": {"email": "is required"}}`.'
+        request_id:
+          type: string
+          description: The request's ID (also in the X-Request-ID response header).

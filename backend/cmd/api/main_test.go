@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -14,10 +15,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/dbtest"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/logging"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/oapi"
 )
 
 // syncBuffer is a bytes.Buffer safe to write from the server goroutine while
@@ -80,6 +83,24 @@ func TestAPI(t *testing.T) {
 		assert.JSONEq(t, `{"status":"ready","checks":{"postgres":"ok"}}`, string(res.body))
 	})
 
+	t.Run("version is served from the OpenAPI contract", func(t *testing.T) {
+		res := call(t, base+"/api/v1/version", "")
+		require.Equal(t, http.StatusOK, res.status, string(res.body))
+
+		var v apigen.Version
+		require.NoError(t, json.Unmarshal(res.body, &v))
+		assert.Equal(t, "dev", v.Version)
+		assert.Equal(t, apigen.VersionEnvironment("test"), v.Environment)
+		assert.WithinDuration(t, time.Now(), v.ServerTime, time.Minute)
+		assert.Equal(t, time.UTC, v.ServerTime.Location())
+	})
+
+	t.Run("wrong method on a spec route is a JSON 405", func(t *testing.T) {
+		res := send(t, http.MethodDelete, base+"/api/v1/version", "")
+		assert.Equal(t, http.StatusMethodNotAllowed, res.status)
+		assert.Contains(t, res.header.Get("Allow"), "GET")
+	})
+
 	t.Run("unknown API route is a JSON 404 with the request ID", func(t *testing.T) {
 		res := call(t, base+"/api/v1/does-not-exist", "req-from-test")
 		assert.Equal(t, http.StatusNotFound, res.status)
@@ -127,10 +148,18 @@ type response struct {
 	body   []byte
 }
 
-// call sends a GET and returns the whole response, body already read and closed.
+// call sends a GET; see send.
 func call(t *testing.T, url, requestID string) response {
 	t.Helper()
-	req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, url, nil)
+	return send(t, http.MethodGet, url, requestID)
+}
+
+// send makes a request and returns the whole response, body already read and
+// closed. Every response to an operation in the OpenAPI spec is checked
+// against the spec, so this test doubles as a contract test.
+func send(t *testing.T, method, url, requestID string) response {
+	t.Helper()
+	req, err := http.NewRequestWithContext(context.Background(), method, url, nil)
 	require.NoError(t, err)
 	if requestID != "" {
 		req.Header.Set(httpx.HeaderRequestID, requestID)
@@ -141,5 +170,15 @@ func call(t *testing.T, url, requestID string) response {
 
 	body, err := io.ReadAll(resp.Body)
 	require.NoError(t, err)
+
+	if method == http.MethodGet || method == http.MethodHead {
+		doc, err := apigen.GetSpec()
+		require.NoError(t, err)
+		checked, err := oapi.ValidateResponse(context.Background(), doc, req, resp.StatusCode, resp.Header, body)
+		require.NoError(t, err, "%s %s: response does not match backend/api/openapi.yaml", method, url)
+		if strings.Contains(url, "/api/v1/") && resp.StatusCode != http.StatusNotFound {
+			require.True(t, checked, "%s %s: an API response was not checked against the spec", method, url)
+		}
+	}
 	return response{status: resp.StatusCode, header: resp.Header, body: body}
 }
