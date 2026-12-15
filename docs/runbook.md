@@ -65,7 +65,7 @@ task check        # everything CI runs
 | Frontend dev server | http://localhost:5173 | |
 | API | http://localhost:8080 (`/healthz`, `/readyz`, `/api/v1/version`, ...) | |
 
-With both `task api` and `task fe:dev` running, the browser uses http://localhost:5173 only: Vite forwards `/api/...` to the API on 8080.
+With both `task api` and `task fe:dev` running, the browser uses http://localhost:5173 only: Vite forwards `/api/...` to the API on 8080. Sign up at http://localhost:5173/register; reloading the page keeps you logged in (the refresh cookie restores the session).
 
 Ports can be changed in `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`, `HTTP_ADDR`).
 
@@ -123,6 +123,8 @@ curl.exe -s -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/auth/logo
 | `cmd/api` does not compile: `server does not implement apigen.StrictServerInterface (missing method X)` | An operation was added to the spec; implement method X on the owning module's handler |
 | `pnpm gen:api` is slow the first time | It downloads openapi-typescript and TypeScript 5.9 into pnpm's cache once (ADR-0011) |
 | Frontend shows "The API is not reachable" | Start `task api`; the dev server proxies `/api` to port 8080 |
+| Browser console shows `401` for `/api/v1/auth/refresh` on page load | Normal when nobody is logged in: the app checks for a session on every load |
+| Logged out after every page reload in the browser | The refresh cookie is not stored: use http://localhost:5173 (not 127.0.0.1), keep `AUTH_COOKIE_SECURE=true` (browsers accept it on localhost) |
 | `required environment variable "JWT_SECRET" is not set` | Your `.env` predates step 05: copy the auth lines from `.env.example` |
 | Login returns `ACCOUNT_LOCKED` while testing | Wait for `Retry-After`, or in `task psql`: `UPDATE users SET locked_until = NULL, failed_logins = 0 WHERE email = '...';` |
 | Refresh always returns 401 from a tool (not a browser) | The cookie is `Secure`: tools other than browsers and curl may not send it over `http://`. Use `http://localhost` (not 127.0.0.1) with curl, or set `AUTH_COOKIE_SECURE=false` locally |

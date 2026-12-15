@@ -116,6 +116,11 @@ Rules:
 - TypeScript `strict`. No `any` without a comment saying why.
 - Lint: **oxlint** with `--deny-warnings`. Format: **Prettier** (`.prettierrc.json`). See ADR-0009 for why not ESLint.
 - Talk to the backend only through `src/api/client.ts` (`api.GET(...)`, `api.POST(...)`), whose types come from the OpenAPI spec. Do not write request or response types by hand.
+- Wrap calls in `unwrap(...)` for TanStack Query; handle errors by `ApiError.code`, never by message text.
+- Import with `@/` (= `src/`). Pages live in `src/pages/`, one per route, registered in `src/app/routes.tsx`.
+- Never read or store tokens outside `src/auth/store.ts` and the API middleware; never put tokens in `localStorage`.
+- Tests mount the app with `renderApp()` and fake the API with MSW handlers; a request without a handler fails the test.
+- shadcn components in `src/components/ui/` are added with `pnpm dlx shadcn@4.24.1 add <name>`; edit them like our own code.
 - Server data through TanStack Query; client state through Zustand; never copy server data into Zustand.
 - Seat statuses live outside React (spec 17.2).
 - Tests with Vitest and Testing Library query by role and label, the way a user finds things.

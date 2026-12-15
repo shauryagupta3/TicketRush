@@ -70,9 +70,35 @@ On detected reuse the code must **commit** the revocation and still return an er
 | `Path=/api/v1/auth` | Exposure: the long-lived token is not sent with every API call |
 | `Max-Age=2592000` | The cookie outliving the server-side token (both last 30 days) |
 
+## On the frontend
+
+The browser side has its own version of the "two tabs" problem: when the access token expires, every request on the page fails with 401 at the same moment. If each one called `/auth/refresh`, the cookie would be rotated several times in parallel, and all but one of those refreshes would present an already rotated token.
+
+So the client shares one refresh between all of them (`refreshSession()` in `frontend/src/api/client.ts`):
+
+```ts
+let refreshInFlight: Promise<boolean> | null = null
+
+export function refreshSession() {
+  refreshInFlight ??= doRefresh().finally(() => { refreshInFlight = null })
+  return refreshInFlight
+}
+```
+
+The first caller starts the request; everyone else gets the same promise. When it settles, each failed request is sent again, once, with its original body (copied before it was first sent, because a request body can be read only once). `client.test.ts` fires three parallel requests with an expired token and checks that exactly one refresh happens and all three succeed.
+
+Three more rules keep it safe:
+
+- the refresh itself uses a client **without** this middleware, so a failing refresh cannot trigger another refresh;
+- auth endpoints (`/auth/*`) are never retried;
+- a network error during refresh keeps the user logged in: being offline is not the same as the session ending.
+
+The access token lives only in memory. After a page load the app calls `/auth/refresh` once (`bootstrapSession`) to get a new one from the cookie, and protected pages wait for that answer before deciding to redirect.
+
 ## Where it is in the code
 
 - Rules: `backend/internal/auth/service.go` (`Refresh`, `Logout`, `startSession`)
 - SQL: `backend/db/queries/auth.sql` (`LockRefreshToken`, `MarkRefreshTokenRotated`, `RevokeRefreshFamily`)
 - Cookie: `backend/internal/auth/cookie.go`
 - Tests: `backend/internal/auth/service_test.go` (`TestRefresh_*`, `TestLogout_*`)
+- Frontend: `frontend/src/api/client.ts` (`refreshSession`, `authMiddleware`, `bootstrapSession`), tests in `client.test.ts`

@@ -49,9 +49,16 @@ backend/
 
 ```
 frontend/src/
+  app/                     routes, app shell, query client
   api/schema.gen.ts        generated from the spec: types for every path, body and response
-  api/client.ts            typed openapi-fetch client (base URL /api/v1)
+  api/client.ts            typed client, auth middleware, single-flight refresh, session bootstrap
+  auth/                    session store (memory only), login/register/logout, RequireAuth
+  pages/                   one component per route
+  components/ui/           shadcn components (Base UI)
+  test/                    MSW fake API, renderApp()
 ```
+
+Frontend details: [modules/frontend.md](modules/frontend.md).
 
 Dependency direction: `cmd/*` → modules → `platform/*`. Platform packages never import modules. Modules never import each other's repos (spec 4.2).
 

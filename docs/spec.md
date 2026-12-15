@@ -1122,7 +1122,8 @@ A demo-quality single-page app. Every screen works at 360 px wide.
 | Checkout | `/checkout/:holdId` | Hold countdown, summary, Pay button |
 | Order result | `/orders/:id` | Waiting, confirmed, failed (retry), refund states |
 | My tickets | `/me/tickets` | Upcoming and past, QR, PDF, cancel |
-| Login / register | `/login`, `/register` | |
+| Login / register | `/login`, `/register` | `?next=` returns to the page that asked (in-app paths only) |
+| Account | `/account` | The logged-in user (`GET /me`) |
 | Organizer venues | `/org/venues` | Import JSON, preview map |
 | Organizer events | `/org/events` | Create, tiers, publish, cancel, admission settings |
 | Organizer dashboard | `/org/events/:id` | Counters, revenue, sales chart |
@@ -1136,7 +1137,8 @@ A demo-quality single-page app. Every screen works at 360 px wide.
 - **useLiveSocket:** single socket per tab; auth, subscribe, versioned diffs, `resync` every 60 s and on visibility, reconnect with exponential backoff and jitter.
 - **HoldTimer:** counts down from the server's `expires_at`, corrected by `server_time − Date.now()`; warns at 60 s; on expiry clears that hold.
 - **Idempotent action buttons:** one key per user action, reused on retries, disabled in flight.
-- **API client:** openapi-fetch with generated types; a single-flight refresh so many concurrent 401s cause one refresh.
+- **API client:** openapi-fetch with generated types; a single-flight refresh so many concurrent 401s cause one refresh, after which each request retries once (ADR-0013).
+- **Session:** the access token is held in memory only; each page load restores it with one `/auth/refresh` call before protected pages decide to redirect.
 
 ### 17.3 UX rules
 
