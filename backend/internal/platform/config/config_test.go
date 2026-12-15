@@ -12,13 +12,54 @@ import (
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
 )
 
-const testDatabaseURL = "postgres://u:p@localhost:5432/db?sslmode=disable"
+const (
+	testDatabaseURL = "postgres://u:p@localhost:5432/db?sslmode=disable"
+	testJWTSecret   = "test-secret-that-is-at-least-32-bytes-long"
+)
 
 // env returns the minimum required variables plus extra.
 func env(extra map[string]string) map[string]string {
-	vars := map[string]string{"DATABASE_URL": testDatabaseURL}
+	vars := map[string]string{"DATABASE_URL": testDatabaseURL, "JWT_SECRET": testJWTSecret}
 	maps.Copy(vars, extra)
 	return vars
+}
+
+func TestLoadFrom_AuthDefaults(t *testing.T) {
+	cfg, err := config.LoadFrom(env(nil))
+	require.NoError(t, err)
+
+	assert.Equal(t, testJWTSecret, cfg.Auth.JWTSecret)
+	assert.Equal(t, 15*time.Minute, cfg.Auth.AccessTokenTTL)
+	assert.Equal(t, 30*24*time.Hour, cfg.Auth.RefreshTokenTTL)
+	assert.Equal(t, 30*time.Second, cfg.Auth.RefreshReuseGrace)
+	assert.Equal(t, int32(5), cfg.Auth.LoginMaxFailures)
+	assert.Equal(t, 15*time.Minute, cfg.Auth.LoginLockout)
+	assert.True(t, cfg.Auth.CookieSecure)
+}
+
+func TestLoadFrom_AuthRules(t *testing.T) {
+	tests := map[string]struct {
+		vars map[string]string
+		want string
+	}{
+		"missing secret":           {map[string]string{"JWT_SECRET": ""}, "JWT_SECRET"},
+		"short secret":             {map[string]string{"JWT_SECRET": "too-short"}, "JWT_SECRET must be at least 32 bytes, got 9"},
+		"dev secret in production": {map[string]string{"APP_ENV": "production", "JWT_SECRET": "dev-only-secret-0123456789-0123456789"}, "JWT_SECRET is the development example"},
+		"insecure cookie in prod":  {map[string]string{"APP_ENV": "production", "AUTH_COOKIE_SECURE": "false"}, "AUTH_COOKIE_SECURE must be true in production"},
+		"access longer than login": {map[string]string{"ACCESS_TOKEN_TTL": "2h", "REFRESH_TOKEN_TTL": "1h"}, "ACCESS_TOKEN_TTL (2h0m0s) must be shorter than REFRESH_TOKEN_TTL (1h0m0s)"},
+		"zero failures":            {map[string]string{"LOGIN_MAX_FAILURES": "0"}, "LOGIN_MAX_FAILURES must be at least 1"},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			_, err := config.LoadFrom(env(tt.vars))
+			assert.ErrorContains(t, err, tt.want)
+		})
+	}
+}
+
+func TestLoadFrom_DevSecretIsFineOutsideProduction(t *testing.T) {
+	_, err := config.LoadFrom(env(map[string]string{"JWT_SECRET": "dev-only-secret-0123456789-0123456789"}))
+	assert.NoError(t, err)
 }
 
 func TestLoadFrom_Defaults(t *testing.T) {
@@ -45,7 +86,7 @@ func TestLoadFrom_Defaults(t *testing.T) {
 }
 
 func TestLoadFrom_RequiresDatabaseURL(t *testing.T) {
-	_, err := config.LoadFrom(map[string]string{})
+	_, err := config.LoadFrom(map[string]string{"JWT_SECRET": testJWTSecret})
 	assert.ErrorContains(t, err, "DATABASE_URL")
 }
 
