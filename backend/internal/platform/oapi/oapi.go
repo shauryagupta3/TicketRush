@@ -249,6 +249,41 @@ func BaseURL(doc *openapi3.T) (string, error) {
 	return strings.TrimSuffix(doc.Servers[0].URL, "/"), nil
 }
 
+// AuthRequirements reads the spec's `security` sections and returns, per route
+// pattern ("POST /api/v1/auth/login", the same patterns httpx.RouteFrom
+// reports), whether the operation needs an authenticated user.
+//
+// An operation that sets `security: []` is public. Anything else, including
+// an operation without a security section that inherits the document's
+// default, requires authentication.
+func AuthRequirements(doc *openapi3.T) (map[string]bool, error) {
+	base, err := BaseURL(doc)
+	if err != nil {
+		return nil, err
+	}
+	requirements := map[string]bool{}
+	for path, item := range doc.Paths.Map() {
+		for method, op := range item.Operations() {
+			security := op.Security
+			if security == nil {
+				security = &doc.Security
+			}
+			requirements[method+" "+base+path] = len(*security) > 0
+		}
+	}
+	return requirements, nil
+}
+
+// RequiresAuth turns AuthRequirements into the check the auth middleware
+// uses. Routes missing from the table are treated as protected (deny by
+// default), so a mismatch between routing and the spec fails safe.
+func RequiresAuth(requirements map[string]bool) func(*http.Request) bool {
+	return func(r *http.Request) bool {
+		required, known := requirements[httpx.RouteFrom(r.Context())]
+		return required || !known
+	}
+}
+
 // FindRoute exposes route lookup for tests and tools.
 func FindRoute(doc *openapi3.T, r *http.Request) (*routers.Route, map[string]string, error) {
 	router, err := legacy.NewRouter(doc)

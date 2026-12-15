@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/caarlos0/env/v11"
@@ -32,6 +33,35 @@ type Config struct {
 	HTTP HTTP
 	Log  Log
 	DB   DB
+	Auth Auth
+}
+
+// devJWTSecretMarker appears in the example secret in .env.example. A
+// production configuration containing it is rejected.
+const devJWTSecretMarker = "dev-only"
+
+// minJWTSecretBytes is the shortest accepted signing secret: HS256 needs at
+// least 256 bits of key material to be as strong as its hash.
+const minJWTSecretBytes = 32
+
+// Auth configures accounts, tokens and login protection (docs/spec.md 16.1).
+type Auth struct {
+	// JWTSecret signs access tokens (HS256). At least 32 bytes; never logged.
+	JWTSecret string `env:"JWT_SECRET,required"`
+	// AccessTokenTTL is how long an access token is valid.
+	AccessTokenTTL time.Duration `env:"ACCESS_TOKEN_TTL" envDefault:"15m"`
+	// RefreshTokenTTL is how long a refresh token (and so a login) lasts.
+	RefreshTokenTTL time.Duration `env:"REFRESH_TOKEN_TTL" envDefault:"720h"`
+	// RefreshReuseGrace is how long an already used refresh token is still
+	// accepted (two tabs refreshing at once). Later reuse revokes the login.
+	RefreshReuseGrace time.Duration `env:"REFRESH_REUSE_GRACE" envDefault:"30s"`
+	// LoginMaxFailures consecutive failed logins lock the account.
+	LoginMaxFailures int32 `env:"LOGIN_MAX_FAILURES" envDefault:"5"`
+	// LoginLockout is how long a locked account stays locked.
+	LoginLockout time.Duration `env:"LOGIN_LOCKOUT" envDefault:"15m"`
+	// CookieSecure sets the Secure flag on the refresh cookie. Browsers accept
+	// Secure cookies from http://localhost, so it stays on in development.
+	CookieSecure bool `env:"AUTH_COOKIE_SECURE" envDefault:"true"`
 }
 
 // DB configures the PostgreSQL connection pool (docs/spec.md section 7.3).
@@ -147,8 +177,43 @@ func (c Config) Validate() error {
 	}
 
 	errs = append(errs, c.DB.validate()...)
+	errs = append(errs, c.Auth.validate(c.Env)...)
 
 	return errors.Join(errs...)
+}
+
+func (a Auth) validate(environment string) []error {
+	var errs []error
+	if len(a.JWTSecret) < minJWTSecretBytes {
+		errs = append(errs, fmt.Errorf("JWT_SECRET must be at least %d bytes, got %d", minJWTSecretBytes, len(a.JWTSecret)))
+	}
+	if environment == EnvProduction && strings.Contains(a.JWTSecret, devJWTSecretMarker) {
+		errs = append(errs, errors.New("JWT_SECRET is the development example; set a real secret in production"))
+	}
+	if environment == EnvProduction && !a.CookieSecure {
+		errs = append(errs, errors.New("AUTH_COOKIE_SECURE must be true in production"))
+	}
+	durations := []struct {
+		name  string
+		value time.Duration
+	}{
+		{"ACCESS_TOKEN_TTL", a.AccessTokenTTL},
+		{"REFRESH_TOKEN_TTL", a.RefreshTokenTTL},
+		{"REFRESH_REUSE_GRACE", a.RefreshReuseGrace},
+		{"LOGIN_LOCKOUT", a.LoginLockout},
+	}
+	for _, d := range durations {
+		if d.value <= 0 {
+			errs = append(errs, fmt.Errorf("%s must be positive, got %s", d.name, d.value))
+		}
+	}
+	if a.AccessTokenTTL >= a.RefreshTokenTTL {
+		errs = append(errs, fmt.Errorf("ACCESS_TOKEN_TTL (%s) must be shorter than REFRESH_TOKEN_TTL (%s)", a.AccessTokenTTL, a.RefreshTokenTTL))
+	}
+	if a.LoginMaxFailures < 1 {
+		errs = append(errs, fmt.Errorf("LOGIN_MAX_FAILURES must be at least 1, got %d", a.LoginMaxFailures))
+	}
+	return errs
 }
 
 func (d DB) validate() []error {

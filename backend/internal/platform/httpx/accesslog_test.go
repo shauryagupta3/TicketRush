@@ -1,6 +1,8 @@
 package httpx_test
 
 import (
+	"context"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -39,6 +41,21 @@ func TestAccessLog_OneLinePerRequestWithFields(t *testing.T) {
 	// per timer tick, so a fast request can measure exactly 0.
 	assert.Contains(t, line, "duration_ms")
 	assert.Equal(t, "req-7", line[logging.KeyRequestID])
+}
+
+func TestAccessLog_IncludesAnnotationsFromInnerLayers(t *testing.T) {
+	logger, buf := newLogger()
+	h := httpx.AccessLog(logger)(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		httpx.Annotate(r.Context(), slog.String("user_id", "u-1"))
+	}))
+
+	h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+
+	assert.Equal(t, "u-1", logLines(t, buf)[0]["user_id"])
+}
+
+func TestAnnotate_OutsideAccessLogIsHarmless(t *testing.T) {
+	assert.NotPanics(t, func() { httpx.Annotate(context.Background(), slog.String("k", "v")) })
 }
 
 func TestAccessLog_HandlerThatWritesNothingIsLoggedAs200(t *testing.T) {

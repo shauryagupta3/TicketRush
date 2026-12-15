@@ -17,3 +17,4 @@ New ADRs copy [0000-template.md](0000-template.md) and take the next number.
 | [0009](0009-tooling.md) | Tooling: Taskfile, pinned Go tools, oxlint and TypeScript 7 | Accepted | 01 |
 | [0010](0010-database-access-and-tests.md) | Database access: per-module sqlc packages, pool rules, one database per test | Accepted | 03 |
 | [0011](0011-contract-first-openapi.md) | Contract-first OpenAPI with a generated strict server and request validation | Accepted | 04 |
+| [0012](0012-session-tokens.md) | Sessions: short JWT access tokens plus rotating refresh tokens in an HttpOnly cookie | Accepted | 05 |

@@ -16,6 +16,7 @@ import (
 // Attribute keys used across the code base, so logs can be searched reliably.
 const (
 	KeyRequestID = "request_id"
+	KeyUserID    = "user_id"
 	KeyError     = "error"
 )
 

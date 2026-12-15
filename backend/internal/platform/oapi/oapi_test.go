@@ -309,4 +309,54 @@ func TestValidateResponse_ChecksRequestsWithAbsoluteURLs(t *testing.T) {
 	assert.Error(t, err)
 }
 
-var _ = httpx.WriteError // keep the import explicit: the validator writes through httpx
+const securitySpec = `
+openapi: 3.0.3
+info: {title: test, version: "1"}
+servers: [{url: /api/v1}]
+security: [{bearerAuth: []}]
+components:
+  securitySchemes:
+    bearerAuth: {type: http, scheme: bearer}
+paths:
+  /public:
+    get:
+      security: []
+      responses: {"200": {description: ok}}
+  /private:
+    get:
+      security: [{bearerAuth: []}]
+      responses: {"200": {description: ok}}
+  /inherits:
+    get:
+      responses: {"200": {description: ok}}
+`
+
+func TestAuthRequirements(t *testing.T) {
+	doc, err := openapi3.NewLoader().LoadFromData([]byte(securitySpec))
+	require.NoError(t, err)
+
+	req, err := oapi.AuthRequirements(doc)
+	require.NoError(t, err)
+	assert.Equal(t, map[string]bool{
+		"GET /api/v1/public":   false,
+		"GET /api/v1/private":  true,
+		"GET /api/v1/inherits": true,
+	}, req)
+}
+
+func TestRequiresAuth_DeniesByDefault(t *testing.T) {
+	check := oapi.RequiresAuth(map[string]bool{"GET /api/v1/public": false, "GET /api/v1/private": true})
+
+	routed := func(pattern string) bool {
+		var result bool
+		rt := httpx.NewRouter(logging.Discard())
+		rt.HandleFunc(pattern, func(_ http.ResponseWriter, r *http.Request) { result = check(r) })
+		path := strings.SplitN(pattern, " ", 2)[1]
+		httpx.Chain(rt, httpx.AccessLog(logging.Discard())).ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+		return result
+	}
+
+	assert.False(t, routed("GET /api/v1/public"))
+	assert.True(t, routed("GET /api/v1/private"))
+	assert.True(t, routed("GET /api/v1/not-in-the-spec"), "unknown routes are protected")
+}

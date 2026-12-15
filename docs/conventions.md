@@ -90,6 +90,8 @@ Rules:
 - The OpenAPI file `backend/api/openapi.yaml` changes first; code follows (ADR-0011). Every route under `/api/v1` comes from it; none are registered by hand.
 - Each operation has an `operationId` (camelCase verb + noun: `placeHold`, `getEvent`), a `summary`, a tag naming the owning module, and `default: $ref: '#/components/responses/Error'`.
 - JSON field names are `snake_case`. Request schemas set `additionalProperties: false` (enforced by `internal/apigen/spec_test.go`).
+- Every operation states `security` explicitly: `[]` (public) or `[{bearerAuth: []}]` (logged in). Enforced by spec tests; the auth middleware reads it from the spec.
+- Role restrictions are checked in the service with `identity.Require(ctx, roles...)`, never by comparing role strings in handlers.
 - Validation rules (required, lengths, ranges, enums, formats) are written in the schema, not repeated in handlers.
 - Strict handlers return a typed success response or an error; they never write error JSON.
 - Generated files (`internal/apigen/apigen.gen.go`, `frontend/src/api/schema.gen.ts`) are committed with the spec change (`task gen`), never edited by hand.

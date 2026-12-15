@@ -510,6 +510,8 @@ Every transaction that locks more than one kind of row takes the locks in this o
 9. tickets               (ascending id)
 ```
 
+The auth tables (`users` for failed-login counts, `refresh_tokens` during refresh) are locked only by auth transactions, which never touch the booking tables, so they sit outside this order.
+
 To follow this order, a transaction may first read a row without locking it, only to learn which rows to lock (for example, read a hold to learn its user and event, lock their counter row, then lock the hold and re-check it).
 
 Inserts into `payments` and `outbox` take no locks other transactions wait on, except the unique check on `payments(kind, gateway_ref)`, where a concurrent duplicate waits for the first to finish, then sees the conflict.
@@ -997,10 +999,13 @@ REST over JSON under `/api/v1`. All times are RFC 3339 UTC. Lists use cursor pag
 
 ### 16.1 Authentication
 
-- **Access token:** JWT (HS256), 15 min, claims `sub`, `role`, `exp`, `iat`. Sent as `Authorization: Bearer`.
+- **Access token:** JWT (HS256), 15 min, claims `sub`, `role`, `iss`, `aud`, `iat`, `exp`, `jti`. Sent as `Authorization: Bearer`. Only HS256 with our issuer and audience is accepted (ADR-0012).
+- **Which operations need it** is declared per operation in the OpenAPI spec (`security`); the auth middleware reads it from there, and routes missing from the spec are protected by default.
 - **Refresh token:** random 32 bytes, base64url, stored as SHA-256. Cookie `tr_refresh`: `HttpOnly`, `Secure` (except local dev), `SameSite=Strict`, `Path=/api/v1/auth`. 30 days.
 - **Rotation:** each refresh marks the old token `rotated_at` and issues a new one in the same family. Presenting a rotated token within 30 s of its rotation (two tabs refreshing at once) issues another token in the family; after 30 s it is reuse: the whole family is revoked.
-- **Lockout:** 5 consecutive failed logins → `locked_until = now() + 15 min` → `403 ACCOUNT_LOCKED`. Success resets the count.
+- **Lockout:** 5 consecutive failed logins → `locked_until = now() + 15 min` → `403 ACCOUNT_LOCKED` with `Retry-After`. Counted atomically in SQL. A locked account is refused before the password is checked. Success resets the count.
+- **Login errors:** wrong password and unknown email both give `401 INVALID_CREDENTIALS`, and unknown emails spend the same hashing time, so login does not reveal which emails have accounts. `ACCOUNT_DISABLED` is only returned when the password is correct.
+- **Logout** uses the refresh cookie, not the access token, so it works after the access token expired; it always answers 204.
 - **argon2id:** memory 19 MiB, 2 iterations, parallelism 1 (OWASP minimum); at most `2 × CPU` hashes at once, others wait (bounded) or get `SERVICE_BUSY`.
 - **Disabled accounts:** cannot log in or refresh; an access token already issued stays valid until it expires (at most 15 min; documented).
 - **Admission token:** JWT with a separate key, claims `sub`, `evt`, `typ=admission`, `exp`.
@@ -1014,7 +1019,7 @@ Auth column: P public, C customer (any logged-in user), O organizer (owner of th
 | POST | `/auth/register` | P | | Create account |
 | POST | `/auth/login` | P | | Access token in body, refresh cookie |
 | POST | `/auth/refresh` | cookie | | Rotate refresh token, new access token |
-| POST | `/auth/logout` | C | | Revoke the token family |
+| POST | `/auth/logout` | cookie | | Revoke the token family; always 204 |
 | GET | `/me` | C | | Current user |
 | GET | `/version` | P | | Build and runtime information, server clock |
 | GET | `/events` | P | | List: `city`, `category`, `from`, `to`, `q`, cursor |
@@ -1065,7 +1070,8 @@ Every error uses one shape:
 |---|---|---|
 | `VALIDATION_FAILED` | 400 | Bad body or parameters (`details.fields`) |
 | `IDEMPOTENCY_KEY_REQUIRED` | 400 | Missing header |
-| `UNAUTHENTICATED` | 401 | Missing, invalid or expired token; bad webhook signature |
+| `UNAUTHENTICATED` | 401 | Missing, invalid or expired token; ended session (refresh); bad webhook signature |
+| `INVALID_CREDENTIALS` | 401 | Login with a wrong email or password (same answer for both) |
 | `FORBIDDEN` | 403 | Wrong role or not the owner (for organizer resources) |
 | `NOT_ADMITTED` | 403 | No valid admission for a gated sale |
 | `ACCOUNT_LOCKED`, `ACCOUNT_DISABLED` | 403 | Login refused |
