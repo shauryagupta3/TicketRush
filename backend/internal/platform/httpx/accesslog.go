@@ -11,9 +11,20 @@ import (
 const routeUnmatched = "unmatched"
 
 // requestInfo is filled in while the request travels inward (the router
-// records the matched pattern) and read by AccessLog on the way out.
+// records the matched pattern, the auth middleware the user) and read by
+// AccessLog on the way out.
 type requestInfo struct {
 	route string
+	attrs []slog.Attr
+}
+
+// Annotate adds attributes to the request's access-log line. Inner layers use
+// it for facts the access log, which wraps them, cannot see by itself, such as
+// the authenticated user. It does nothing outside AccessLog.
+func Annotate(ctx context.Context, attrs ...slog.Attr) {
+	if info := requestInfoFrom(ctx); info != nil {
+		info.attrs = append(info.attrs, attrs...)
+	}
 }
 
 type requestInfoKey struct{}
@@ -68,14 +79,15 @@ func AccessLog(logger *slog.Logger, quietRoutes ...string) Middleware {
 			case status >= http.StatusInternalServerError:
 				level = slog.LevelWarn
 			}
-			logger.LogAttrs(ctx, level, "http request",
+			attrs := append([]slog.Attr{
 				slog.String("method", r.Method),
 				slog.String("path", r.URL.Path),
 				slog.String("route", route),
 				slog.Int("status", status),
 				slog.Int64("bytes", tw.bytes),
 				slog.Float64("duration_ms", float64(time.Since(start).Nanoseconds())/1e6),
-			)
+			}, info.attrs...)
+			logger.LogAttrs(ctx, level, "http request", attrs...)
 		})
 	}
 }
