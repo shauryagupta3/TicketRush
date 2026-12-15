@@ -5,17 +5,19 @@ import (
 	"time"
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
+	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/buildinfo"
 )
 
 // server implements every operation in backend/api/openapi.yaml.
 //
-// Each module provides a handler type with the methods for its own operations
-// (from step 05: auth.Handler, later events.Handler, ...), and server embeds
-// them all. If an operation in the spec has no method, this file does not
-// compile: the assertion below makes the compiler check the contract.
+// Each module provides a handler type with the methods for its own
+// operations, and server embeds them all. If an operation in the spec has no
+// method, this file does not compile: the assertion below makes the compiler
+// check the contract.
 type server struct {
 	metaHandler
+	*auth.Handler
 }
 
 var _ apigen.StrictServerInterface = server{}

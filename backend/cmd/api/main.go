@@ -12,18 +12,25 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"runtime"
 	"syscall"
 	"time"
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
+	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/logging"
 )
 
-// readinessTimeout bounds each /readyz dependency check.
-const readinessTimeout = 2 * time.Second
+const (
+	// readinessTimeout bounds each /readyz dependency check.
+	readinessTimeout = 2 * time.Second
+	// passwordQueueWait is how long a login waits for a free password-hashing
+	// slot before answering SERVICE_BUSY.
+	passwordQueueWait = 2 * time.Second
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -64,10 +71,23 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 	if err != nil {
 		return fmt.Errorf("load embedded OpenAPI spec: %w", err)
 	}
+	authSvc := auth.NewService(database,
+		auth.NewHasher(auth.DefaultPasswordParams, 2*runtime.GOMAXPROCS(0), passwordQueueWait),
+		auth.NewTokenIssuer(cfg.Auth.JWTSecret, cfg.Auth.AccessTokenTTL, time.Now),
+		cfg.Auth, logger)
+
 	api := server{
 		metaHandler: metaHandler{environment: cfg.Env, now: time.Now},
+		Handler:     auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
 	}
-	handler, err := newHandler(logger, health, doc, api, cfg.HTTP.MaxBodyBytes)
+	handler, err := newHandler(handlerDeps{
+		logger:       logger,
+		health:       health,
+		doc:          doc,
+		api:          api,
+		verifier:     authSvc,
+		maxBodyBytes: cfg.HTTP.MaxBodyBytes,
+	})
 	if err != nil {
 		return err
 	}
