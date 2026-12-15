@@ -7,6 +7,7 @@ package authdb
 
 import (
 	"context"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -38,6 +39,43 @@ func (q *Queries) CreateUser(ctx context.Context, arg CreateUserParams) (User, e
 		&i.DisabledAt,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+	)
+	return i, err
+}
+
+const getLoginCandidate = `-- name: GetLoginCandidate :one
+SELECT
+    id, email, password_hash, role, disabled_at, created_at, locked_until,
+    (locked_until IS NOT NULL AND locked_until > now())::boolean AS locked
+FROM users
+WHERE lower(email) = lower($1)
+`
+
+type GetLoginCandidateRow struct {
+	ID           uuid.UUID
+	Email        string
+	PasswordHash string
+	Role         string
+	DisabledAt   *time.Time
+	CreatedAt    time.Time
+	LockedUntil  *time.Time
+	Locked       bool
+}
+
+// GetLoginCandidate finds a user for login and reports, by the database
+// clock, whether the account is locked right now.
+func (q *Queries) GetLoginCandidate(ctx context.Context, email string) (GetLoginCandidateRow, error) {
+	row := q.db.QueryRow(ctx, getLoginCandidate, email)
+	var i GetLoginCandidateRow
+	err := row.Scan(
+		&i.ID,
+		&i.Email,
+		&i.PasswordHash,
+		&i.Role,
+		&i.DisabledAt,
+		&i.CreatedAt,
+		&i.LockedUntil,
+		&i.Locked,
 	)
 	return i, err
 }
@@ -87,4 +125,168 @@ func (q *Queries) GetUserByID(ctx context.Context, id uuid.UUID) (User, error) {
 		&i.UpdatedAt,
 	)
 	return i, err
+}
+
+const insertRefreshToken = `-- name: InsertRefreshToken :exec
+INSERT INTO refresh_tokens (user_id, family_id, token_hash, expires_at)
+VALUES (
+    $1, $2, $3,
+    now() + make_interval(secs => $4::double precision)
+)
+`
+
+type InsertRefreshTokenParams struct {
+	UserID     uuid.UUID
+	FamilyID   uuid.UUID
+	TokenHash  []byte
+	TtlSeconds float64
+}
+
+// InsertRefreshToken stores the hash of a new refresh token.
+func (q *Queries) InsertRefreshToken(ctx context.Context, arg InsertRefreshTokenParams) error {
+	_, err := q.db.Exec(ctx, insertRefreshToken,
+		arg.UserID,
+		arg.FamilyID,
+		arg.TokenHash,
+		arg.TtlSeconds,
+	)
+	return err
+}
+
+const lockRefreshToken = `-- name: LockRefreshToken :one
+SELECT
+    id, user_id, family_id, rotated_at, revoked_at,
+    (expires_at <= now())::boolean AS expired,
+    (rotated_at IS NOT NULL
+        AND rotated_at > now() - make_interval(secs => $1::double precision))::boolean AS rotated_within_grace
+FROM refresh_tokens
+WHERE token_hash = $2
+FOR UPDATE
+`
+
+type LockRefreshTokenParams struct {
+	GraceSeconds float64
+	TokenHash    []byte
+}
+
+type LockRefreshTokenRow struct {
+	ID                 uuid.UUID
+	UserID             uuid.UUID
+	FamilyID           uuid.UUID
+	RotatedAt          *time.Time
+	RevokedAt          *time.Time
+	Expired            bool
+	RotatedWithinGrace bool
+}
+
+// LockRefreshToken finds a presented refresh token and locks its row, so
+// parallel refreshes with the same token run one after another. Reports, by
+// the database clock, whether it expired and whether it was rotated within
+// the last grace_seconds (two tabs refreshing at once).
+// Locks: one refresh_tokens row (outside the booking lock order).
+func (q *Queries) LockRefreshToken(ctx context.Context, arg LockRefreshTokenParams) (LockRefreshTokenRow, error) {
+	row := q.db.QueryRow(ctx, lockRefreshToken, arg.GraceSeconds, arg.TokenHash)
+	var i LockRefreshTokenRow
+	err := row.Scan(
+		&i.ID,
+		&i.UserID,
+		&i.FamilyID,
+		&i.RotatedAt,
+		&i.RevokedAt,
+		&i.Expired,
+		&i.RotatedWithinGrace,
+	)
+	return i, err
+}
+
+const markRefreshTokenRotated = `-- name: MarkRefreshTokenRotated :exec
+UPDATE refresh_tokens SET rotated_at = now()
+WHERE id = $1 AND rotated_at IS NULL
+`
+
+// MarkRefreshTokenRotated records the first exchange of a refresh token.
+func (q *Queries) MarkRefreshTokenRotated(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, markRefreshTokenRotated, id)
+	return err
+}
+
+const recordFailedLogin = `-- name: RecordFailedLogin :one
+UPDATE users SET
+    failed_logins = CASE WHEN failed_logins + 1 >= $1::integer
+                         THEN 0 ELSE failed_logins + 1 END,
+    locked_until  = CASE WHEN failed_logins + 1 >= $1::integer
+                         THEN now() + make_interval(secs => $2::double precision)
+                         ELSE locked_until END,
+    updated_at    = now()
+WHERE id = $3
+RETURNING failed_logins, locked_until, (locked_until IS NOT NULL AND locked_until > now())::boolean AS locked
+`
+
+type RecordFailedLoginParams struct {
+	MaxFailures    int32
+	LockoutSeconds float64
+	ID             uuid.UUID
+}
+
+type RecordFailedLoginRow struct {
+	FailedLogins int32
+	LockedUntil  *time.Time
+	Locked       bool
+}
+
+// RecordFailedLogin counts one failed login atomically (parallel attempts
+// cannot lose a count). The attempt that reaches max_failures locks the
+// account for lockout_seconds and resets the count, so after the lock the
+// user gets max_failures fresh attempts.
+// Locks: the users row (only auth writes it; outside the booking lock order).
+func (q *Queries) RecordFailedLogin(ctx context.Context, arg RecordFailedLoginParams) (RecordFailedLoginRow, error) {
+	row := q.db.QueryRow(ctx, recordFailedLogin, arg.MaxFailures, arg.LockoutSeconds, arg.ID)
+	var i RecordFailedLoginRow
+	err := row.Scan(&i.FailedLogins, &i.LockedUntil, &i.Locked)
+	return i, err
+}
+
+const resetFailedLogins = `-- name: ResetFailedLogins :exec
+UPDATE users SET failed_logins = 0, locked_until = NULL, updated_at = now()
+WHERE id = $1 AND (failed_logins <> 0 OR locked_until IS NOT NULL)
+`
+
+// ResetFailedLogins clears the failure count and any expired lock after a
+// successful login. Writes nothing when there is nothing to clear.
+func (q *Queries) ResetFailedLogins(ctx context.Context, id uuid.UUID) error {
+	_, err := q.db.Exec(ctx, resetFailedLogins, id)
+	return err
+}
+
+const revokeRefreshFamily = `-- name: RevokeRefreshFamily :execrows
+UPDATE refresh_tokens SET revoked_at = now()
+WHERE family_id = $1 AND revoked_at IS NULL
+`
+
+// RevokeRefreshFamily ends every session token issued from one login.
+func (q *Queries) RevokeRefreshFamily(ctx context.Context, familyID uuid.UUID) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeRefreshFamily, familyID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const revokeRefreshFamilyByToken = `-- name: RevokeRefreshFamilyByToken :execrows
+UPDATE refresh_tokens AS family SET revoked_at = now()
+WHERE family.revoked_at IS NULL
+  AND family.family_id = (
+      SELECT presented.family_id FROM refresh_tokens AS presented
+      WHERE presented.token_hash = $1
+  )
+`
+
+// RevokeRefreshFamilyByToken ends the login that the presented token belongs
+// to (logout). Unknown tokens revoke nothing.
+func (q *Queries) RevokeRefreshFamilyByToken(ctx context.Context, tokenHash []byte) (int64, error) {
+	result, err := q.db.Exec(ctx, revokeRefreshFamilyByToken, tokenHash)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
