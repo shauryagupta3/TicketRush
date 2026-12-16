@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/apperr"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/oapi"
 )
@@ -77,6 +79,7 @@ func newHandler(d handlerDeps) (http.Handler, error) {
 			writeResponseError(w, r, err)
 		},
 	})
+	writeRequestError := oapi.RequestErrorHandler(d.logger)
 	apigen.HandlerWithOptions(strict, apigen.StdHTTPServerOptions{
 		BaseURL:    baseURL,
 		BaseRouter: router,
@@ -85,7 +88,17 @@ func newHandler(d handlerDeps) (http.Handler, error) {
 			apigen.MiddlewareFunc(validate),
 			apigen.MiddlewareFunc(authenticate),
 		},
-		ErrorHandlerFunc: oapi.RequestErrorHandler(d.logger),
+		// The generated wrapper parses path, query and cookie parameters
+		// before it runs the middlewares above, so a parameter it cannot
+		// parse (GET /org/venues/not-a-uuid) arrives here with neither
+		// authentication nor the spec validator having run. Authenticate
+		// first, so an anonymous caller gets 401 as on every protected
+		// route, then report the parameter the way the validator would.
+		ErrorHandlerFunc: func(w http.ResponseWriter, r *http.Request, err error) {
+			authenticate(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				writeRequestError(w, r, parameterError(r, err))
+			})).ServeHTTP(w, r)
+		},
 	})
 
 	return httpx.Chain(router,
@@ -93,4 +106,49 @@ func newHandler(d handlerDeps) (http.Handler, error) {
 		httpx.AccessLog(d.logger, routeHealthz, routeReadyz),
 		httpx.Recover(d.logger),
 	), nil
+}
+
+// parameterError turns a parameter error of the generated server into
+// VALIDATION_FAILED with details.fields keyed like the spec validator's
+// ("path.venueId", "query.limit", "cookie.tr_refresh"). Other errors get
+// the generic "could not be read" answer.
+func parameterError(r *http.Request, err error) error {
+	var (
+		name, msg     string
+		invalid       *apigen.InvalidParamFormatError
+		unmarshal     *apigen.UnmarshalingParamError
+		required      *apigen.RequiredParamError
+		tooMany       *apigen.TooManyValuesForParamError
+		header        *apigen.RequiredHeaderError
+		cookieEscaped *apigen.UnescapedCookieParamError
+	)
+	switch {
+	case errors.As(err, &invalid):
+		name, msg = invalid.ParamName, "has an invalid format"
+	case errors.As(err, &unmarshal):
+		name, msg = unmarshal.ParamName, "has an invalid format"
+	case errors.As(err, &required):
+		name, msg = required.ParamName, "is required"
+	case errors.As(err, &tooMany):
+		name, msg = tooMany.ParamName, "must be given once"
+	case errors.As(err, &header):
+		return apperr.FieldErrors(map[string]string{"header." + header.ParamName: "is required"}).WithCause(err)
+	case errors.As(err, &cookieEscaped):
+		return apperr.FieldErrors(map[string]string{"cookie." + cookieEscaped.ParamName: "has an invalid format"}).WithCause(err)
+	default:
+		return err
+	}
+	return apperr.FieldErrors(map[string]string{parameterIn(r, name) + "." + name: msg}).WithCause(err)
+}
+
+// parameterIn guesses where a named parameter came from; the generated
+// errors carry only the name.
+func parameterIn(r *http.Request, name string) string {
+	if r.PathValue(name) != "" {
+		return "path"
+	}
+	if _, err := r.Cookie(name); err == nil {
+		return "cookie"
+	}
+	return "query"
 }
