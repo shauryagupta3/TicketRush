@@ -53,7 +53,7 @@ None in the migration or the OpenAPI file: `task gen` was not needed for the con
 2. **sqlc infers a scalar subquery or a `LEFT JOIN LATERAL` aggregate as non-null** once cast, and as `interface{}` without the cast. `COALESCE(..., 0)` plus the `price > 0` constraint gives a typed, honest column.
 3. **The lock is load-bearing, and the tests prove it.** With `FOR UPDATE` removed, `TestConcurrentUpdate_NoLostUpdates` lost fields in every round and `TestConcurrentUpdate_ScheduleStaysValid` let both conflicting edits commit in 3 of 5 rounds. With the lock both pass 5 runs in a row.
 4. **A time-based API test was flaky under load:** `from`/`to` bounds exactly on an event's start time moved across it when the run was slow. Bounds are now half a day from any start time.
-5. **`platform/db` tests failed once in a full parallel run** with testcontainers' "rootless Docker is not supported on Windows" (provider detection timing out while several test binaries and other worktrees start containers). They pass alone and in later full runs; not related to this step.
+5. **`task check` failed in `internal/platform/db`** (not this step's code) in 3 of 3 full runs on this machine with testcontainers' "get provider: rootless Docker is not supported on Windows". Cause, from testcontainers-go v0.45.0 `internal/core/docker_host.go`: without `DOCKER_HOST`, it detects Docker on Windows with `os.Stat("//./pipe/docker_engine")`, which fails while every instance of the named pipe is busy (several test binaries, plus other worktrees' tests, starting containers at once). The last fallback, the rootless socket, then reports this misleading error. The package passes when run alone. Setting `DOCKER_HOST=npipe:////./pipe/docker_engine` skips the stat (the Docker client waits for a busy pipe instead), and `task check` then passes. This step adds one more package that starts a container, which makes the collision more likely.
 
 ## How to verify
 
@@ -80,7 +80,7 @@ task up; task migrate:up; task api
 | Concurrency | `TestConcurrentUpdate_NoLostUpdates` (6 parallel edits × 5 rounds), `TestConcurrentUpdate_ScheduleStaysValid` (5 rounds), `TestConcurrentSetTiers_ReadersSeeOldOrNewNeverAMix` (2 writers × 15 swaps, 3 readers): pass 5 runs in a row; the first two fail without the row lock |
 | API tests (`cmd/api/events_test.go`) | 5 tests, 25 subtests: create → tiers → publish (SQL) → public get; drafts 404 publicly; published edits limited to admission; customer, anonymous and other-organizer access; field keys (`venue_id`, `starts_at`, `sale_opens_at`, `tiers.1.name`, `sections.1.section_id`, `sections.0.tier`, `query.cursor`, `query.limit`); filters, public paging, organizer paging, admin sees all. Every response validated against `openapi.yaml` |
 | `golangci-lint run` | 0 issues (one `//nolint:gosec` on the bounded `int → int32` conversion, with its reason) |
-| `task check` | pass (see the final report of the step for the run) |
+| `task check` | Without `DOCKER_HOST`: failed 3 of 3 times, only in `internal/platform/db` (Docker detection under parallel load, "Found while building" 5). With `$env:DOCKER_HOST = 'npipe:////./pipe/docker_engine'`: **pass**: gen:check, lint (Go and frontend), typecheck, build, every Go package (`internal/events` 37 s, `cmd/api` 34 s), frontend 41 tests in 4 files, frontend build, compose check |
 
 ## Review checklist
 
@@ -108,6 +108,7 @@ Shared documents I was not allowed to edit, and what they need:
 | `docs/README.md` | Link `modules/events.md`, ADR-0015 |
 | `docs/adr/README.md` | Add ADR-0015 |
 | `docs/architecture.md` / `docs/conventions.md` 2.1 | Mention the read-only exception: events reads `venues` and `venue_sections` in its own SQL (documented in `modules/events.md`), or replace it with a venues interface after step 07 |
+| `docs/runbook.md` (and maybe `Taskfile.yml` `test:go`) | On Windows, set `DOCKER_HOST=npipe:////./pipe/docker_engine` for integration tests, or put `tc.host=npipe:////./pipe/docker_engine` in `~/.testcontainers.properties`. Without it, parallel test binaries can fail Docker detection ("Found while building" 5). CI on Linux is not affected |
 
 Wiring at integration (step 09 merged after this one):
 
