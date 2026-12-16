@@ -64,3 +64,19 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+
+  # Publishing and the seat map: events module code built apart from its
+  # other queries (events.sql -> eventsdb) so steps 08 and 09 could run in
+  # parallel.
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/events_publish.sql
+    gen:
+      go:
+        package: publishdb
+        out: internal/events/publishdb
+        sql_package: pgx/v5
+        emit_json_tags: false
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true

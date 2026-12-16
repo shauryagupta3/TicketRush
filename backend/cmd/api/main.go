@@ -87,7 +87,10 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 		authHandler:   auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
 		venuesHandler: venues.NewHandler(venues.NewService(database, logger)),
 		eventsHandler: events.NewHandler(eventsSvc),
-		publishHandler:   events.NewPublishHandler(),
+		// The publish response is rendered by an interim reader until the
+		// events handler (step 08) is merged; then pass the events handler
+		// here and delete events/publish_detail.go.
+		publishHandler:   events.NewPublishHandler(events.NewPublishService(database, logger), events.NewInterimEventDetails(database)),
 		inventoryHandler: inventory.NewHandler(),
 	}
 	handler, err := newHandler(handlerDeps{
