@@ -50,10 +50,19 @@ func (b *syncBuffer) String() string {
 // Ctrl+C would (and checks the shutdown was clean).
 func startAPI(t *testing.T) (base string, logs *syncBuffer, stop func()) {
 	t.Helper()
+	base, logs, stop, _ = startAPIWithDB(t)
+	return base, logs, stop
+}
+
+// startAPIWithDB is startAPI that also returns the database URL, for tests
+// that need to arrange data directly (see helpers_test.go).
+func startAPIWithDB(t *testing.T) (base string, logs *syncBuffer, stop func(), dbURL string) {
+	t.Helper()
+	dbURL = dbtest.URL(t)
 	cfg, err := config.LoadFrom(map[string]string{
 		"APP_ENV":      "test",
 		"HTTP_ADDR":    "127.0.0.1:0",
-		"DATABASE_URL": dbtest.URL(t),
+		"DATABASE_URL": dbURL,
 		"JWT_SECRET":   testJWTSecret,
 		// Go's cookie jar only returns Secure cookies over HTTPS; the test
 		// server is plain HTTP.
@@ -95,7 +104,7 @@ func startAPI(t *testing.T) (base string, logs *syncBuffer, stop func()) {
 		}
 	}
 	t.Cleanup(stop)
-	return base, logs, stop
+	return base, logs, stop, dbURL
 }
 
 // TestAPI calls the real API over HTTP, then shuts it down the way Ctrl+C would.
