@@ -100,20 +100,6 @@ func decodePage(t *testing.T, res response) apigen.EventPage {
 	return p
 }
 
-// errorFields returns error.details.fields of an error response.
-func errorFields(t *testing.T, res response) map[string]string {
-	t.Helper()
-	var body struct {
-		Error struct {
-			Details struct {
-				Fields map[string]string `json:"fields"`
-			} `json:"details"`
-		} `json:"error"`
-	}
-	require.NoError(t, json.Unmarshal(res.body, &body), string(res.body))
-	return body.Error.Details.Fields
-}
-
 func eventURL(base string, id uuid.UUID, suffix string) string {
 	return base + "/org/events/" + id.String() + suffix
 }

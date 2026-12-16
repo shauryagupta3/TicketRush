@@ -39,21 +39,6 @@ func decode[T any](t *testing.T, res response) T {
 	return v
 }
 
-func errorFields(t *testing.T, res response) map[string]string {
-	t.Helper()
-	var body struct {
-		Error struct {
-			Code    string `json:"code"`
-			Details struct {
-				Fields map[string]string `json:"fields"`
-			} `json:"details"`
-		} `json:"error"`
-	}
-	require.NoError(t, json.Unmarshal(res.body, &body), string(res.body))
-	require.Equal(t, "VALIDATION_FAILED", body.Error.Code)
-	return body.Error.Details.Fields
-}
-
 func TestVenuesAPI(t *testing.T) {
 	base, _, _, dbURL := startAPIWithDB(t)
 	api := base + "/api/v1"

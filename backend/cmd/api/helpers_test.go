@@ -63,3 +63,20 @@ func execSQL(t *testing.T, dbURL, sql string, args ...any) {
 	_, err = conn.Exec(ctx, sql, args...)
 	require.NoError(t, err)
 }
+
+// errorFields checks that res is a VALIDATION_FAILED error and returns its
+// error.details.fields.
+func errorFields(t *testing.T, res response) map[string]string {
+	t.Helper()
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Details struct {
+				Fields map[string]string `json:"fields"`
+			} `json:"details"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(res.body, &body), string(res.body))
+	require.Equal(t, "VALIDATION_FAILED", body.Error.Code)
+	return body.Error.Details.Fields
+}
