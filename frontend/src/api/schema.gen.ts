@@ -107,11 +107,12 @@ export interface paths {
         put?: never;
         /**
          * Publish a draft and create its seats
-         * @description The owner or an admin. The draft must start in the future and have
-         *     a tier for every section of its venue (otherwise
-         *     EVENT_NOT_PUBLISHABLE, with the unmapped section ids in
-         *     details.sections). Creates one seat per venue seat, all AVAILABLE,
-         *     in one statement. Ticket sales start at sale_opens_at.
+         * @description The owner or an admin (other organizers: FORBIDDEN). Only a draft
+         *     can be published (otherwise EVENT_NOT_EDITABLE). The draft must
+         *     start in the future and have a tier for every section of its venue
+         *     (otherwise EVENT_NOT_PUBLISHABLE; for unmapped sections their ids
+         *     are in details.sections). Creates one seat per venue seat, all
+         *     AVAILABLE, in one statement. Ticket sales start at sale_opens_at.
          */
         post: operations["publishEvent"];
         delete?: never;
@@ -129,8 +130,10 @@ export interface paths {
         };
         /**
          * Which tier each seat is sold at
-         * @description Published events only. Never changes after publishing, so it may be
-         *     cached for a long time (ETag). Combine with the venue layout
+         * @description Published (or cancelled) events only. Never changes after
+         *     publishing, so it may be cached for a long time (Cache-Control
+         *     max-age, ETag). A request whose If-None-Match names the current ETag
+         *     gets 304 without the seats being read. Combine with the venue layout
          *     (/venues/{venueId}/layout) for positions and with the seat status
          *     snapshot for availability.
          */
@@ -152,7 +155,7 @@ export interface paths {
         };
         /**
          * Current status of every seat
-         * @description Published events only. A snapshot: one character per seat in
+         * @description Published (or cancelled) events only. A snapshot: one character per seat in
          *     seat_idx order (A available, H held, S sold) and each seat's version
          *     number. Live changes arrive over the WebSocket later (step 25) and
          *     are applied only if their version is newer (ADR-0008). Never cached.
@@ -946,7 +949,10 @@ export interface operations {
     getEventSeatMap: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /** @description ETags of copies the client already has (weak comparison, RFC 9110 13.1.2). */
+                "If-None-Match"?: string;
+            };
             path: {
                 eventId: components["parameters"]["EventId"];
             };
@@ -964,6 +970,15 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["EventSeatMap"];
                 };
+            };
+            /** @description The client's copy (named in If-None-Match) is current. */
+            304: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             default: components["responses"]["Error"];
         };

@@ -206,11 +206,12 @@ paths:
       tags: [events]
       summary: Publish a draft and create its seats
       description: |
-        The owner or an admin. The draft must start in the future and have
-        a tier for every section of its venue (otherwise
-        EVENT_NOT_PUBLISHABLE, with the unmapped section ids in
-        details.sections). Creates one seat per venue seat, all AVAILABLE,
-        in one statement. Ticket sales start at sale_opens_at.
+        The owner or an admin (other organizers: FORBIDDEN). Only a draft
+        can be published (otherwise EVENT_NOT_EDITABLE). The draft must
+        start in the future and have a tier for every section of its venue
+        (otherwise EVENT_NOT_PUBLISHABLE; for unmapped sections their ids
+        are in details.sections). Creates one seat per venue seat, all
+        AVAILABLE, in one statement. Ticket sales start at sale_opens_at.
       security:
         - bearerAuth: []
       parameters:
@@ -231,13 +232,22 @@ paths:
       tags: [events]
       summary: Which tier each seat is sold at
       description: |
-        Published events only. Never changes after publishing, so it may be
-        cached for a long time (ETag). Combine with the venue layout
+        Published (or cancelled) events only. Never changes after
+        publishing, so it may be cached for a long time (Cache-Control
+        max-age, ETag). A request whose If-None-Match names the current ETag
+        gets 304 without the seats being read. Combine with the venue layout
         (/venues/{venueId}/layout) for positions and with the seat status
         snapshot for availability.
       security: []
       parameters:
         - $ref: "#/components/parameters/EventId"
+        - name: If-None-Match
+          in: header
+          required: false
+          description: ETags of copies the client already has (weak comparison, RFC 9110 13.1.2).
+          schema:
+            type: string
+            maxLength: 1000
       responses:
         "200":
           description: The seat map.
@@ -252,6 +262,15 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EventSeatMap"
+        "304":
+          description: The client's copy (named in If-None-Match) is current.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
         default:
           $ref: "#/components/responses/Error"
 
@@ -261,7 +280,7 @@ paths:
       tags: [seats]
       summary: Current status of every seat
       description: |
-        Published events only. A snapshot: one character per seat in
+        Published (or cancelled) events only. A snapshot: one character per seat in
         seat_idx order (A available, H held, S sold) and each seat's version
         number. Live changes arrive over the WebSocket later (step 25) and
         are applied only if their version is newer (ADR-0008). Never cached.
