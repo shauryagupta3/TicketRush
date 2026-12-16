@@ -76,6 +76,8 @@ Behaviour worth knowing:
 | `requestid.go` | `RequestID()` middleware, `RequestIDFrom(ctx)` |
 | `accesslog.go` | `AccessLog(logger, quietRoutes...)`, `RouteFrom(ctx)` |
 | `recover.go` | `Recover(logger)` |
+| `gzip.go` | `Gzip(minBytes)`: response compression (step 09) |
+| `etag.go` | `ETagMatch(ifNoneMatch, etag)`: weak comparison for conditional GETs (step 09) |
 | `router.go` | `NewRouter`, `Group(prefix, mws...)`, `Handle`, `HandleFunc` |
 | `json.go` | `DecodeJSON(w, r, maxBytes, &dst)`, `WriteJSON(w, status, v)` |
 | `errors.go` | `WriteError(w, r, logger, err)`, `StatusOf(kind)`, `ErrorBody` |
@@ -132,6 +134,12 @@ The standard library `ServeMux` (Go 1.22+) matches `"GET /events/{id}"` patterns
 - **Groups:** `api := router.Group("/api/v1", auth)`; `org := api.Group("/org", requireOrganizer)`. Middleware stacks: parent's first.
 - **Route recording** for `RouteFrom` and the access log.
 - **JSON 404/405:** when nothing matches, the router asks `ServeMux` what it would do (it knows the allowed methods), captures that, and answers with the API error format, keeping the `Allow` header. Redirects (e.g. `/docs` → `/docs/`) pass through unchanged.
+
+### Response compression and ETags
+
+`Gzip(1024)` sits in the global chain between `AccessLog` and `Recover` (`cmd/api/routes.go`). It compresses text and JSON bodies of 1 KB or more for clients that send `Accept-Encoding: gzip` (level 1: on a 63 KB seat snapshot, 20 KB in 0.3 ms), and leaves alone HEAD, upgrade requests, 204/206/304, bodies with their own `Content-Encoding` and non-text types. Every response gets `Vary: Accept-Encoding`. Handlers need do nothing; they must not set `Content-Length` themselves on bodies they want compressed (a declared small length is left uncompressed). Streaming handlers can flush through `http.ResponseController` as usual.
+
+A strong `ETag` on a compressed response becomes weak (`W/"..."`), because the bytes differ. Compare `If-None-Match` with `httpx.ETagMatch`, which uses the weak comparison RFC 9110 requires, so both forms match.
 
 ### Health endpoints
 

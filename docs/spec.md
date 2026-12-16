@@ -692,7 +692,11 @@ Hold and checkout requests read the event status without locking it. A request t
 
 ### 8.10 Publish an event — `POST /org/events/{id}/publish`
 
-Lock the event (`DRAFT`, owner); every venue section has a tier; then one statement:
+One transaction:
+
+1. Lock the event row (`FOR UPDATE`, lock order position 3). Unknown → `NOT_FOUND`; caller neither its organizer nor an admin → `FORBIDDEN`; not `DRAFT` → `EVENT_NOT_EDITABLE`; `starts_at <= now()` → `EVENT_NOT_PUBLISHABLE`.
+2. Every section of the venue has a row in `event_section_tiers`, otherwise `EVENT_NOT_PUBLISHABLE` with the unmapped section ids in `details.sections`; at least one tier.
+3. One statement:
 
 ```sql
 INSERT INTO event_seats (event_id, venue_seat_id, seat_idx, price_tier_id, status, updated_at)
@@ -702,7 +706,11 @@ JOIN event_section_tiers est ON est.section_id = vs.section_id AND est.event_id 
 WHERE vs.venue_id = $venue;
 ```
 
-Status → `PUBLISHED`, `seat_total` = inserted row count. A single `INSERT ... SELECT` runs inside Postgres, so 20,000 rows take a fraction of a second without `COPY`.
+4. The inserted count must equal `venues.seat_count` (otherwise roll back). Status → `PUBLISHED`, `seat_total` = that count, `published_at = updated_at = now()`, by a conditional update (`WHERE status = 'DRAFT' AND starts_at > now()`).
+
+A single `INSERT ... SELECT` runs inside Postgres; the insert itself takes about 0.3–0.5 s for 20,000 rows on a developer machine, but each row also runs three foreign-key checks (event, venue seat, tier), and the whole publish measured 1.5–3.6 s. The transaction therefore raises `statement_timeout` to 30 s for itself only (`set_config(..., true)`); `lock_timeout` is unchanged (ADR-0016).
+
+**Reading the seats.** `GET /events/{id}/seatmap` (tier of every seat; published or cancelled events only) never changes after publishing: `Cache-Control: public, max-age=86400` and a strong `ETag` derived from the event id and `published_at`; a matching `If-None-Match` gets `304` without reading the seats. `GET /events/{id}/seats/status` returns the 13.2 snapshot (`status` string, `versions`, `as_of` = database time of the read) with `Cache-Control: no-store`, read in one statement. Responses of 1 KB or more are gzip-compressed for clients that accept it (a 20,000-seat status: 63 KB → 20 KB mid-sale; seat map: 52 KB → under 1 KB).
 
 ---
 
@@ -1095,6 +1103,7 @@ Every error uses one shape:
 | `QUEUE_NOT_OPEN` | 422 | Lobby not open yet / event not high-demand |
 | `CANCELLATION_WINDOW_CLOSED` | 422 | Less than 24 h before the event |
 | `EVENT_NOT_EDITABLE` | 422 | Event is not a draft |
+| `EVENT_NOT_PUBLISHABLE` | 422 | Publishing an incomplete draft: a venue section without a tier (`details.sections`), no tiers, or the start time has passed |
 | `RATE_LIMITED` | 429 | `Retry-After` |
 | `INTERNAL` | 500 | Unexpected; details only in logs |
 | `SERVICE_BUSY` | 503 | Lock or statement timeout, pool exhausted, gateway down, Redis down for a gated sale |
