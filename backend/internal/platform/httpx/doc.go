@@ -4,7 +4,7 @@
 //
 // A request passes through the layers in this order (outermost first):
 //
-//	RequestID → AccessLog → Recover → Router → route middleware → handler
+//	RequestID → AccessLog → Gzip → Recover → Router → route middleware → handler
 //
 // See docs/modules/platform.md for the full picture.
 package httpx
