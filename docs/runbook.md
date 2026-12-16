@@ -28,6 +28,7 @@ task env          # creates .env from .env.example
 task fe:install   # frontend packages
 task up           # starts Postgres, Redis, Mailpit and waits until healthy
 task migrate:up   # creates the tables
+task seed         # demo users and venues (section 4b)
 task check        # everything CI runs
 ```
 
@@ -45,6 +46,7 @@ task check        # everything CI runs
 | `task migrate:version` | Show the applied migration version |
 | `task migrate:down -- N` | Roll back N migrations (asks first; default 1) |
 | `task migrate:new -- name` | Create an empty `NNNNNN_name.up.sql` / `.down.sql` pair |
+| `task seed` | Add the demo data that is missing (section 4b); safe to run again |
 | `task gen` | Regenerate everything after changing migrations, queries or `backend/api/openapi.yaml` |
 | `task gen:check` | Fail if any generated code is out of date (also part of `task check`) |
 | `task test:go:short` | Go unit tests only, no Docker, a few seconds |
@@ -75,9 +77,21 @@ When a step adds settings to `.env.example`, an older `.env` still works (missin
 
 Locally logs are text (`LOG_FORMAT=text`); elsewhere JSON. Every request produces one `http request` line with `method`, `path`, `route`, `status`, `bytes`, `duration_ms` and `request_id`. Send your own `X-Request-ID` header to find your request in the log. Health checks are logged only with `LOG_LEVEL=debug`.
 
+## 4b. Demo data
+
+`task seed` (after `task migrate:up`) creates what is missing and skips what exists, so it is safe to run again:
+
+| What | Details |
+|---|---|
+| Users | `admin@ticketrush.test` (admin), `organizer@ticketrush.test` (organizer), `customer1@ticketrush.test` … `customer5@ticketrush.test` (customers) |
+| Password | `SEED_PASSWORD` from `.env`, default `ticketrush-demo-password` (public: demo data only) |
+| Venues | "Demo Arena", Pune (2,000 seats, 4 blocks) and "Mega Stadium", Mumbai (20,000 seats, 20 arced sections) |
+
+Log in at http://localhost:5173/login with any of them. To start over: `task reset`, `task up`, `task migrate:up`, `task seed`.
+
 ## 5. Resetting
 
-- `task reset` stops the stack and deletes the database volume (asks first). Run `task up` and `task migrate:up` afterwards.
+- `task reset` stops the stack and deletes the database volume (asks first). Run `task up`, `task migrate:up` and `task seed` afterwards.
 - Redis keeps nothing on disk in development, so restarting it empties it.
 
 ## 5a. Looking inside the database
@@ -99,6 +113,12 @@ curl.exe -s -c jar.txt -b jar.txt -H "Content-Type: application/json" --data-bin
 curl.exe -s -H "Authorization: Bearer <access_token from the answer>" http://localhost:8080/api/v1/me
 curl.exe -s -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/auth/refresh
 curl.exe -s -c jar.txt -b jar.txt -X POST http://localhost:8080/api/v1/auth/logout
+
+# after task seed: log in as the organizer, list venues, fetch a public layout
+'{"email":"organizer@ticketrush.test","password":"ticketrush-demo-password"}' | Out-File -Encoding ascii org.json
+curl.exe -s -H "Content-Type: application/json" --data-binary "@org.json" http://localhost:8080/api/v1/auth/login
+curl.exe -s -H "Authorization: Bearer <access_token>" http://localhost:8080/api/v1/org/venues
+curl.exe -s -D - -o NUL http://localhost:8080/api/v1/venues/<venue id>/layout   # headers: Cache-Control immutable, ETag
 ```
 
 ## 6. Troubleshooting

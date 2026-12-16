@@ -34,7 +34,7 @@ Status key: ✅ merged · 🔶 in review · ⬜ not started
 
 | # | Step | What gets built | Status |
 |---|---|---|---|
-| 07 | Venues | Tables, JSON import with validation, layout endpoint, seed (2k and 20k seats) | ⬜ |
+| 07 | Venues | Tables, JSON import with validation, layout endpoint, seed (2k and 20k seats) | 🔶 |
 | 08 | Events | Events, tiers, section-tier mapping, event state machine, create / list / detail | ⬜ |
 | 09 | Publish and seat map | `INSERT ... SELECT` publish, static seat map + status endpoints, demo events in seed | ⬜ |
 | 10 | Frontend catalogue | Event list, detail with countdown, read-only canvas seat map | ⬜ |

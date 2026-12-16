@@ -59,6 +59,8 @@ p, err := identity.Require(ctx, identity.RoleOrganizer) // only organizers
 
 `identity.Require` returns `UNAUTHENTICATED` or `FORBIDDEN` as appropriate. Whether an operation needs a logged-in user at all is declared in the OpenAPI spec (`security`); role checks are made in the module's service.
 
+Trusted callers (commands, not HTTP handlers) have two more methods on `*auth.Service` (step 07): `CreateUser(ctx, email, password, role)` creates an account with any role, with the same normalization and hashing as registration and without starting a session; `UserByEmail(ctx, email)` finds one (`ErrUserNotFound` otherwise). `cmd/seed` uses them; registration through the API still creates customers only.
+
 ## Configuration
 
 `JWT_SECRET` (required, ≥ 32 bytes; the `.env.example` value is refused in production), `ACCESS_TOKEN_TTL` (15m), `REFRESH_TOKEN_TTL` (720h), `REFRESH_REUSE_GRACE` (30s), `LOGIN_MAX_FAILURES` (5), `LOGIN_LOCKOUT` (15m), `AUTH_COOKIE_SECURE` (true; must be true in production).
@@ -69,4 +71,4 @@ p, err := identity.Require(ctx, identity.RoleOrganizer) // only organizers
 - Lockout per account lets an attacker lock someone out by guessing their email; per-IP login rate limiting arrives in step 27.
 - Expired and revoked `refresh_tokens` rows are not cleaned up yet (worker, step 13).
 - No password reset or email verification (out of scope; no real email provider).
-- Admins and organizers are created by the seed command (step 07); there is no admin UI for roles until step 31.
+- Admins and organizers are created by the seed command (`task seed`, through `CreateUser`); there is no admin UI for roles until step 31.

@@ -122,3 +122,12 @@ Shared code this step changed (merge carefully with parallel steps):
 - `backend/internal/auth/service.go`, `errors.go`: two new methods and one error, no behaviour change to existing ones.
 
 Spec: section 6.2 now lists the columns migration 000003 actually has (`seat_count`, `width`, `height`, `updated_at`, the `sort_order` unique) and the import rules. Spec 16.2 still marks `POST /org/venues` as needing `Idempotency-Key` and calls `O` "owner of the resource"; the contract has no idempotency key yet and venues are shared (not owned), so 16.2 may want a note.
+
+## Integration (done by the lead)
+
+Steps 07–10 were built in parallel; these changes were made when they were joined:
+
+- Shared docs updated from the notes above: roadmap, docs index, ADR index, architecture (seed, venues module, parameter errors in the request path), runbook (`task seed`, section 4b "Demo data", a layout example in 5b), `modules/auth.md` (`CreateUser`, `UserByEmail`), spec 16.2 (venues are shared; `Idempotency-Key` is enforced from step 12).
+- Step 08 also declared an `errorFields` test helper; the two copies became one in `cmd/api/helpers_test.go` (step 08 branch).
+- Demo events were added to the seed in step 09, and the Windows testcontainers fix (`DOCKER_HOST` in `task test:go`) in step 09 too.
+- Not changed: the redundant `venue_seats_venue_id_fkey` noted under "Found while building" stays; dropping it is a possible optimisation, not a correctness issue.

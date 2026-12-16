@@ -18,7 +18,7 @@ How the pieces fit together. This page grows with every step; the spec ([spec.md
                  └──────────────┘
 ```
 
-Built so far: **api** (step 02, database from step 03), **migrate** (step 03). Still to come: **worker** (step 13), **mockgateway** (step 17), **seed** (step 07), **invcheck** (step 14). See spec 4.1 for the full picture.
+Built so far: **api** (step 02, database from step 03), **migrate** (step 03), **seed** (step 07: demo users and venues through the module services). Still to come: **worker** (step 13), **mockgateway** (step 17), **invcheck** (step 14). See spec 4.1 for the full picture.
 
 ## 2. Code layout
 
@@ -29,6 +29,7 @@ backend/
                            server.go (implements every spec operation by embedding module handlers)
   internal/apigen/         generated from the spec (types, strict server, embedded spec) + spec lint tests
   cmd/migrate/             up / down / version / force
+  cmd/seed/                `seed demo`: demo users and venues, idempotent (runbook "Demo data")
   db/migrations/           NNNNNN_*.up.sql / .down.sql, embedded into Go
   db/queries/              <module>.sql, input for sqlc
   sqlc.yaml                one generated package per module
@@ -43,8 +44,9 @@ backend/
     buildinfo/             version, commit, Go version
     identity/              the authenticated caller in the request context
   internal/auth/           accounts, login, refresh rotation, bearer middleware (modules/auth.md)
+  internal/venues/         venue import, layouts (modules/venues.md)
   internal/<module>/       business modules (doc.go only until their step)
-  internal/<module>/<module>db/   sqlc-generated queries of that module (auth/authdb so far)
+  internal/<module>/<module>db/   sqlc-generated queries of that module (authdb, venuesdb so far)
 ```
 
 ```
@@ -90,6 +92,12 @@ OpenAPI validator      body ≤ 1 MB, then check the request against
   │                    backend/api/openapi.yaml → 400 with per-field details
   ▼
 strict handler         generated: decodes into typed request objects
+  │
+  ▼
+  (a path, query or cookie parameter the generated wrapper cannot parse,
+   e.g. /org/venues/not-a-uuid, is caught before the two steps above; its
+   error handler in routes.go authenticates first, then answers 400 with
+   details.fields keyed path.<name> / query.<name> like the validator)
   │
   ▼
 module handler         service call → typed response, or return err

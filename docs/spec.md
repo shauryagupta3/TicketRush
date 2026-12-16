@@ -1014,7 +1014,7 @@ REST over JSON under `/api/v1`. All times are RFC 3339 UTC. Lists use cursor pag
 
 ### 16.2 Endpoints
 
-Auth column: P public, C customer (any logged-in user), O organizer (owner of the resource), A admin, H HMAC signature. "Idem" marks endpoints that require `Idempotency-Key`.
+Auth column: P public, C customer (any logged-in user), O organizer (owner of the resource; venues are a shared catalogue, so any organizer may list and use any venue), A admin, H HMAC signature. "Idem" marks endpoints that require `Idempotency-Key`; the header is enforced from step 12 (idempotency module), so endpoints built earlier accept requests without it until then.
 
 | Method | Path | Auth | Idem | Purpose |
 |---|---|---|---|---|

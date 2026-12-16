@@ -19,3 +19,4 @@ New ADRs copy [0000-template.md](0000-template.md) and take the next number.
 | [0011](0011-contract-first-openapi.md) | Contract-first OpenAPI with a generated strict server and request validation | Accepted | 04 |
 | [0012](0012-session-tokens.md) | Sessions: short JWT access tokens plus rotating refresh tokens in an HttpOnly cookie | Accepted | 05 |
 | [0013](0013-frontend-foundation.md) | Frontend foundation: state split, in-memory tokens, shadcn on Base UI, MSW tests | Accepted | 06 |
+| [0014](0014-venue-import-and-layout-serving.md) | Venue import: validation in the service, seats by COPY, layouts cached by venue ID | Accepted | 07 |

@@ -11,7 +11,7 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | [conventions.md](conventions.md) | Code style, errors, tests, SQL, git, documentation duties |
 | [runbook.md](runbook.md) | How to set up, run, test, reset and troubleshoot |
 | [architecture.md](architecture.md) | Map of processes, code layout and the life of a request |
-| modules/ | One page per module: [platform](modules/platform.md), [auth](modules/auth.md), [frontend](modules/frontend.md) |
+| modules/ | One page per module: [platform](modules/platform.md), [auth](modules/auth.md), [venues](modules/venues.md), [frontend](modules/frontend.md) |
 | learn/ | Short explainers linked to our code: [graceful shutdown](learn/graceful-shutdown.md), [database timeouts](learn/database-timeouts.md), [integration tests](learn/integration-tests.md), [contract-first API](learn/contract-first-api.md), [refresh-token rotation](learn/refresh-token-rotation.md) |
 
 ## Where to look when you want to know...
@@ -28,6 +28,7 @@ Start with the spec, then the roadmap. Everything else is linked from here.
 | How do I add or change an endpoint? | learn/contract-first-api.md |
 | How does login / logout / "who is calling" work? | modules/auth.md, learn/refresh-token-rotation.md |
 | How do I add a page, call the API or test a page? | modules/frontend.md |
+| How are venue layouts imported and served? How do I get demo data? | modules/venues.md, runbook.md ("Demo data") |
 | Why did a request return SERVICE_BUSY? | learn/database-timeouts.md |
 | What happens to a request from start to finish? | architecture.md section 3 |
 | How do I run something? | runbook.md |
