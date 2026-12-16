@@ -212,6 +212,13 @@ tasks:
   test:go:
     desc: Go tests, including integration tests (needs Docker)
     dir: backend
+    env:
+      # Windows only, and only if DOCKER_HOST is unset: without it,
+      # testcontainers finds Docker by probing its named pipe, a probe that
+      # fails while many test binaries start containers at once, and then
+      # gives up with a misleading "rootless Docker is not supported on
+      # Windows". Naming the pipe skips the probe. Elsewhere this is a no-op.
+      DOCKER_HOST: '{{if and (eq OS "windows") (not .DOCKER_HOST)}}npipe:////./pipe/docker_engine{{else}}{{.DOCKER_HOST}}{{end}}'
     cmds:
       - go test ./... {{.CLI_ARGS}}
 
