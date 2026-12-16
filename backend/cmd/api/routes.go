@@ -18,6 +18,10 @@ import (
 const (
 	routeHealthz = "GET /healthz"
 	routeReadyz  = "GET /readyz"
+
+	// gzipMinBytes: smaller responses are sent as they are; below about
+	// 1 KB the saving is a few hundred bytes at most, not worth the CPU.
+	gzipMinBytes = 1024
 )
 
 // handlerDeps is everything newHandler needs.
@@ -48,6 +52,9 @@ type handlerDeps struct {
 //   - RequestID first, so every later log line carries the ID;
 //   - AccessLog next, so it measures and logs everything inside it,
 //     including the 500 written by Recover;
+//   - Gzip inside AccessLog, so the logged byte count is what went over
+//     the wire, and outside Recover, so the 500 written after a panic is a
+//     normal response to it;
 //   - Recover innermost, so a panic still produces a logged response.
 func newHandler(d handlerDeps) (http.Handler, error) {
 	router := httpx.NewRouter(d.logger)
@@ -104,6 +111,7 @@ func newHandler(d handlerDeps) (http.Handler, error) {
 	return httpx.Chain(router,
 		httpx.RequestID(),
 		httpx.AccessLog(d.logger, routeHealthz, routeReadyz),
+		httpx.Gzip(gzipMinBytes),
 		httpx.Recover(d.logger),
 	), nil
 }
