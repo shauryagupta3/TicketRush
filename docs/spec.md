@@ -289,9 +289,9 @@ Conventions: primary keys are `uuid DEFAULT uuidv7()` unless noted; times are `t
 
 ### 6.2 Venues
 
-**venues**: id, name, city, address, created_by (FK users). Immutable after import except name and address.
+**venues**: id, name, city, address (may be empty), created_by (FK users), seat_count, width and height (largest x and y + 1, for drawing), updated_at. Immutable after import except name and address. Venues are a shared catalogue: any organizer may use any venue.
 
-**venue_sections**: id, venue_id (FK), name, sort_order. `UNIQUE(venue_id, name)`.
+**venue_sections**: id, venue_id (FK), name, sort_order (0-based, import order). `UNIQUE(venue_id, name)`, `UNIQUE(venue_id, sort_order)`.
 
 **venue_seats**
 
@@ -306,6 +306,8 @@ Conventions: primary keys are `uuid DEFAULT uuidv7()` unless noted; times are `t
 | x, y | int NOT NULL | layout coordinates for drawing |
 
 `seat_idx` is how the API and the realtime protocol address seats: a 20,000-seat status list is then a compact array.
+
+**Import rules** (`POST /org/venues`, organizers and admins; checked by the venues service, ADR-0014): at most 20,000 seats; names, city, address and row labels are trimmed and must be non-empty (address may be empty) and free of control characters; section names are unique ignoring case; (row label, seat number) is unique within a section (a row label may repeat for a row split by an aisle); no two seats share an (x, y) position; `seat_idx` is the order of appearance (section, row, seat). Problems are reported as `VALIDATION_FAILED` with `details.fields` keyed by JSON path (`sections.0.rows.2.seats.5.number`), at most 50. Venue, sections and seats are written in one transaction. The public layout (`GET /venues/{id}/layout`) is column-oriented and sent with `Cache-Control: public, max-age=31536000, immutable` and a strong ETag derived from the venue ID.
 
 ### 6.3 Events and pricing
 
