@@ -34,6 +34,8 @@ tags:
     description: Venue layouts (sections, rows, seats with drawing coordinates). Immutable after import.
   - name: events
     description: Events, price tiers and their sale state.
+  - name: seats
+    description: The seats of published events and their status.
 
 paths:
   /events:
@@ -195,6 +197,88 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/EventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /org/events/{eventId}/publish:
+    post:
+      operationId: publishEvent
+      tags: [events]
+      summary: Publish a draft and create its seats
+      description: |
+        The owner or an admin. The draft must start in the future and have
+        a tier for every section of its venue (otherwise
+        EVENT_NOT_PUBLISHABLE, with the unmapped section ids in
+        details.sections). Creates one seat per venue seat, all AVAILABLE,
+        in one statement. Ticket sales start at sale_opens_at.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The published event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /events/{eventId}/seatmap:
+    get:
+      operationId: getEventSeatMap
+      tags: [events]
+      summary: Which tier each seat is sold at
+      description: |
+        Published events only. Never changes after publishing, so it may be
+        cached for a long time (ETag). Combine with the venue layout
+        (/venues/{venueId}/layout) for positions and with the seat status
+        snapshot for availability.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The seat map.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventSeatMap"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /events/{eventId}/seats/status:
+    get:
+      operationId: getSeatStatus
+      tags: [seats]
+      summary: Current status of every seat
+      description: |
+        Published events only. A snapshot: one character per seat in
+        seat_idx order (A available, H held, S sold) and each seat's version
+        number. Live changes arrive over the WebSocket later (step 25) and
+        are applied only if their version is newer (ADR-0008). Never cached.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The snapshot.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SeatStatus"
         default:
           $ref: "#/components/responses/Error"
 
@@ -850,6 +934,53 @@ components:
           type: string
           nullable: true
           description: Pass as cursor to get the next page; null on the last page.
+
+    EventSeatMap:
+      type: object
+      additionalProperties: false
+      required: [event_id, venue_id, tiers, seat_tier]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        venue_id:
+          type: string
+          format: uuid
+          description: Fetch /venues/{venue_id}/layout for seat positions.
+        tiers:
+          type: array
+          description: In sort order; seat_tier holds indexes into this list.
+          items:
+            $ref: "#/components/schemas/PriceTier"
+        seat_tier:
+          type: array
+          description: Element i is the tier index of the seat with seat_idx i.
+          items:
+            type: integer
+
+    SeatStatus:
+      type: object
+      additionalProperties: false
+      required: [event_id, as_of, status, versions]
+      properties:
+        event_id:
+          type: string
+          format: uuid
+        as_of:
+          type: string
+          format: date-time
+          description: Database time the snapshot was read.
+        status:
+          type: string
+          pattern: "^[AHS]*$"
+          description: One character per seat in seat_idx order. A available, H held, S sold.
+          example: AAHSA
+        versions:
+          type: array
+          description: Element i is the version of the seat with seat_idx i.
+          items:
+            type: integer
+            format: int64
 
     VenueImport:
       type: object

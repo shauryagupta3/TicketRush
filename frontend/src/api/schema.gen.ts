@@ -96,6 +96,76 @@ export interface paths {
         patch: operations["updateEvent"];
         trace?: never;
     };
+    "/org/events/{eventId}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Publish a draft and create its seats
+         * @description The owner or an admin. The draft must start in the future and have
+         *     a tier for every section of its venue (otherwise
+         *     EVENT_NOT_PUBLISHABLE, with the unmapped section ids in
+         *     details.sections). Creates one seat per venue seat, all AVAILABLE,
+         *     in one statement. Ticket sales start at sale_opens_at.
+         */
+        post: operations["publishEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{eventId}/seatmap": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Which tier each seat is sold at
+         * @description Published events only. Never changes after publishing, so it may be
+         *     cached for a long time (ETag). Combine with the venue layout
+         *     (/venues/{venueId}/layout) for positions and with the seat status
+         *     snapshot for availability.
+         */
+        get: operations["getEventSeatMap"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{eventId}/seats/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Current status of every seat
+         * @description Published events only. A snapshot: one character per seat in
+         *     seat_idx order (A available, H held, S sold) and each seat's version
+         *     number. Live changes arrive over the WebSocket later (step 25) and
+         *     are applied only if their version is newer (ADR-0008). Never cached.
+         */
+        get: operations["getSeatStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/org/events/{eventId}/tiers": {
         parameters: {
             query?: never;
@@ -476,6 +546,35 @@ export interface components {
             /** @description Pass as cursor to get the next page; null on the last page. */
             next_cursor?: string | null;
         };
+        EventSeatMap: {
+            /** Format: uuid */
+            event_id: string;
+            /**
+             * Format: uuid
+             * @description Fetch /venues/{venue_id}/layout for seat positions.
+             */
+            venue_id: string;
+            /** @description In sort order; seat_tier holds indexes into this list. */
+            tiers: components["schemas"]["PriceTier"][];
+            /** @description Element i is the tier index of the seat with seat_idx i. */
+            seat_tier: number[];
+        };
+        SeatStatus: {
+            /** Format: uuid */
+            event_id: string;
+            /**
+             * Format: date-time
+             * @description Database time the snapshot was read.
+             */
+            as_of: string;
+            /**
+             * @description One character per seat in seat_idx order. A available, H held, S sold.
+             * @example AAHSA
+             */
+            status: string;
+            /** @description Element i is the version of the seat with seat_idx i. */
+            versions: number[];
+        };
         VenueImport: {
             /** @example Demo Arena */
             name: string;
@@ -816,6 +915,78 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    publishEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The published event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEventSeatMap: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The seat map. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventSeatMap"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSeatStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The snapshot. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeatStatus"];
                 };
             };
             default: components["responses"]["Error"];

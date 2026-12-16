@@ -7,6 +7,7 @@ import (
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
 	"github.com/shauryagupta3/TicketRush/backend/internal/events"
+	"github.com/shauryagupta3/TicketRush/backend/internal/inventory"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/buildinfo"
 	"github.com/shauryagupta3/TicketRush/backend/internal/venues"
 )
@@ -15,9 +16,11 @@ import (
 // same name would give server two fields called Handler, so each one is
 // embedded through a local alias, whose name becomes the field name.
 type (
-	authHandler   = auth.Handler
-	venuesHandler = venues.Handler
-	eventsHandler = events.Handler
+	authHandler      = auth.Handler
+	venuesHandler    = venues.Handler
+	eventsHandler    = events.Handler
+	publishHandler   = events.PublishHandler
+	inventoryHandler = inventory.Handler
 )
 
 // server implements every operation in backend/api/openapi.yaml.
@@ -31,6 +34,8 @@ type server struct {
 	*authHandler
 	*venuesHandler
 	*eventsHandler
+	*publishHandler
+	*inventoryHandler
 }
 
 var _ apigen.StrictServerInterface = server{}
