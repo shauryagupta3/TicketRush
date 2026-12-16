@@ -45,8 +45,10 @@ backend/
     identity/              the authenticated caller in the request context
   internal/auth/           accounts, login, refresh rotation, bearer middleware (modules/auth.md)
   internal/venues/         venue import, layouts (modules/venues.md)
+  internal/events/         drafts, tiers, search, derived sale state (modules/events.md);
+                           reads the venue tables, never writes them
   internal/<module>/       business modules (doc.go only until their step)
-  internal/<module>/<module>db/   sqlc-generated queries of that module (authdb, venuesdb so far)
+  internal/<module>/<module>db/   sqlc-generated queries of that module (authdb, venuesdb, eventsdb so far)
 ```
 
 ```

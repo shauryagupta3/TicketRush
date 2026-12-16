@@ -48,6 +48,7 @@ Each `internal/<module>/` contains:
 Rules:
 
 - A module writes only its own tables (spec 4.2). It reads another module's data through that module's service interface.
+  - One recorded exception: the events module reads the venue tables (`venues`, `venue_sections`, and from step 09 `venue_seats`) in its own SQL, for joins in listings, the section check of tier mapping and the seat copy of publishing. It never writes them, and venue layouts never change after import ([modules/events.md](modules/events.md)). Any other exception needs the same: read only, immutable or owned-by-us data, and a note in both modules' docs.
 - A module that needs another module declares a **small interface in its own package** with only the methods it uses, and receives the implementation in its constructor.
 - Cross-module transactions: the orchestrating service opens the transaction and passes the `db.Tx` handle into the other services' methods.
 - No package-level mutable state, no `init()` side effects. Everything is constructed in `cmd/*/main.go` and passed down.

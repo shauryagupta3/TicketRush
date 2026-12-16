@@ -503,7 +503,7 @@ Every transaction that locks more than one kind of row takes the locks in this o
 ```
 1. idempotency_keys      (insert of the caller's key)
 2. webhook_events        (claim of one event)
-3. events                (only publish and cancel lock an event row)
+3. events                (publish, cancel, update and tier changes lock an event row)
 4. user_event_counters   (one row: user + event)
 5. holds                 (by id)
 6. orders                (by id)

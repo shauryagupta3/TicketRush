@@ -129,3 +129,10 @@ Wiring at integration (step 09 merged after this one):
 - Step 10 (frontend catalogue) uses `GET /events` and `GET /events/{id}` as built here; `server_time` is there for countdowns.
 - Idempotency for `POST /org/events` when the idempotency module lands.
 - Consider a migration adding `venue_id` to `event_section_tiers` with composite foreign keys, so the database enforces "section of the event's venue".
+
+## Integration (done by the lead)
+
+- Rebased onto the finished step 07; the only conflicts were the handler wiring in `cmd/api/main.go` and the `sqlc.yaml` entries, both additive.
+- Steps 07 and 08 each declared an `errorFields` API test helper; one copy now lives in `cmd/api/helpers_test.go` (it also checks the code is `VALIDATION_FAILED`).
+- Shared docs updated from the notes above: spec 7.2 (update and tier changes lock the event row), conventions 2.1 (the read-only venue tables exception), roadmap, docs index, ADR index, architecture.
+- In step 09: `SeatAvailability` is wired to the inventory service, `Handler.EventDetail` renders the publish response, and the main API test publishes through the API. The Windows `DOCKER_HOST` problem from "Found while building" is fixed in `task test:go` there.
