@@ -165,3 +165,20 @@ inventoryHandler: inventory.NewHandler(inventorySvc),
 **6. Seed (step 07's seed command).** The demo events (normal and high-demand, spec 6.9) still need to be added: create drafts with tiers on the seeded 2,000- and 20,000-seat venues and publish them through `events.PublishService` (or the API) so they get seats. Publishing the 20,000-seat event takes seconds.
 
 **7. Merging `openapi.yaml` and generated code.** Step 09 changed only its own `getEventSeatMap` / `publishEvent` blocks; after merging the YAML, regenerate (`task gen`) instead of merging `apigen.gen.go` / `schema.gen.ts` by hand. Same for `sqlc.yaml`: keep every module's `sql:` entry.
+
+## Integration (done by the lead)
+
+Steps 07–10 were built in parallel and joined on this branch. Changes after the agent's commits:
+
+| Change | Where |
+|---|---|
+| Publish answers with the events `Handler`'s `EventDetail`; `publish_detail.go`, its two "Interim" queries and their test are deleted; `var _ EventDetailReader = (*Handler)(nil)` checks the fit | `cmd/api/main.go`, `publish_handler.go` |
+| The inventory service is created once and passed to the events service as `SeatAvailability` and to the inventory handler; `cmd/api/server.go` checks `var _ events.SeatAvailability = (*inventory.Service)(nil)` | `cmd/api` |
+| `publish_errors.go` merged into `errors.go`: one `ErrEventNotFound` (was also `ErrPublishEventNotFound` and `ErrSeatMapNotFound`) and one `ErrNotEventOwner` for the whole module; `ErrPublishNotDraft` now derives from `ErrEventNotEditable` | `internal/events/errors.go` |
+| New API test walking import venue → create event → tiers → publish (first refused with `EVENT_NOT_PUBLISHABLE`) → list → seat map, layout, status → sold out, through the API only | `cmd/api/catalogue_test.go` |
+| Step 08's main API test publishes through the API instead of SQL | `cmd/api/events_test.go` |
+| Demo events in the seed: four published (one high-demand on the 20,000-seat stadium) and a draft, through the events services as the organizer | `cmd/seed/events.go` |
+| `task test:go` sets `DOCKER_HOST` on Windows when unset (the testcontainers detection problem found in step 08) | `Taskfile.yml` |
+| Shared docs: events module guide (publishing section), roadmap, docs index, ADR index, architecture (gzip in the request path, inventory, seatfixture), runbook (demo events, troubleshooting row), conventions (statement timeout rule) | `docs/` |
+
+Measured at integration against the local Compose database: `task seed` on an empty database took about 5 s in total; publishing the 2,000-seat events took about 0.2 s each and the 20,000-seat event 1.9 s. `task check` passed with `DOCKER_HOST` unset in the shell.

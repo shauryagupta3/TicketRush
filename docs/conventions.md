@@ -85,6 +85,7 @@ Rules:
 - Every `UPDATE` that changes a row with an `updated_at` column sets `updated_at = now()` in the same statement (no triggers: the SQL shows everything that happens).
 - Primary keys are `uuid DEFAULT uuidv7()`; times are `timestamptz` and are UTC in Go.
 - State changes are conditional updates (`WHERE status = <expected>`); the affected-row count decides success (ADR-0003).
+- A statement that cannot meet the pool's `statement_timeout` (5 s) may raise it for its own transaction only (`set_config('statement_timeout', ..., true)`), with an ADR saying why; `lock_timeout` stays short. Publishing is the first case (ADR-0016).
 
 ## 3a. API contract
 

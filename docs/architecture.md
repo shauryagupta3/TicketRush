@@ -18,7 +18,7 @@ How the pieces fit together. This page grows with every step; the spec ([spec.md
                  └──────────────┘
 ```
 
-Built so far: **api** (step 02, database from step 03), **migrate** (step 03), **seed** (step 07: demo users and venues through the module services). Still to come: **worker** (step 13), **mockgateway** (step 17), **invcheck** (step 14). See spec 4.1 for the full picture.
+Built so far: **api** (step 02, database from step 03), **migrate** (step 03), **seed** (step 07: demo users and venues through the module services; step 09: demo events). Still to come: **worker** (step 13), **mockgateway** (step 17), **invcheck** (step 14). See spec 4.1 for the full picture.
 
 ## 2. Code layout
 
@@ -29,7 +29,7 @@ backend/
                            server.go (implements every spec operation by embedding module handlers)
   internal/apigen/         generated from the spec (types, strict server, embedded spec) + spec lint tests
   cmd/migrate/             up / down / version / force
-  cmd/seed/                `seed demo`: demo users and venues, idempotent (runbook "Demo data")
+  cmd/seed/                `seed demo`: demo users, venues and events, idempotent (runbook "Demo data")
   db/migrations/           NNNNNN_*.up.sql / .down.sql, embedded into Go
   db/queries/              <module>.sql, input for sqlc
   sqlc.yaml                one generated package per module
@@ -45,10 +45,13 @@ backend/
     identity/              the authenticated caller in the request context
   internal/auth/           accounts, login, refresh rotation, bearer middleware (modules/auth.md)
   internal/venues/         venue import, layouts (modules/venues.md)
-  internal/events/         drafts, tiers, search, derived sale state (modules/events.md);
-                           reads the venue tables, never writes them
+  internal/events/         drafts, tiers, search, derived sale state, publish, seat map
+                           (modules/events.md); reads the venue tables, never writes them
+  internal/inventory/      event seats: status snapshot, sold out (modules/inventory.md)
+  internal/seatfixture/    SQL fixtures for tests: venues of any size, events, tiers, seats
   internal/<module>/       business modules (doc.go only until their step)
-  internal/<module>/<module>db/   sqlc-generated queries of that module (authdb, venuesdb, eventsdb so far)
+  internal/<module>/<module>db/   sqlc-generated queries of that module (authdb, venuesdb,
+                           eventsdb, publishdb, inventorydb so far)
 ```
 
 ```
@@ -80,6 +83,9 @@ RequestID              keep a safe X-Request-ID or create a UUIDv7; put it in th
   ▼
 AccessLog              start the clock; after the response: one log line with
   │                    method, path, route pattern, status, bytes, duration
+  ▼
+Gzip                   compress JSON/text responses of 1 KB or more when the
+  │                    client accepts gzip (the 20,000-seat status: 60 KB → 0.2–20 KB)
   ▼
 Recover                a panic becomes a logged error + 500 INTERNAL
   │

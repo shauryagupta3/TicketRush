@@ -86,6 +86,9 @@ Locally logs are text (`LOG_FORMAT=text`); elsewhere JSON. Every request produce
 | Users | `admin@ticketrush.test` (admin), `organizer@ticketrush.test` (organizer), `customer1@ticketrush.test` … `customer5@ticketrush.test` (customers) |
 | Password | `SEED_PASSWORD` from `.env`, default `ticketrush-demo-password` (public: demo data only) |
 | Venues | "Demo Arena", Pune (2,000 seats, 4 blocks) and "Mega Stadium", Mumbai (20,000 seats, 20 arced sections) |
+| Events (the organizer's) | "Monsoon Beats Live" and "Founders Tech Summit" (on sale), "Stand-up Saturday" (sale opens in 3 days: countdown), "City Derby Final" (20,000 seats, high demand, sale opens 2 hours after seeding), "Winter Theatre Festival" (draft: only the organizer sees it) |
+
+Event dates are set relative to the moment the events are first created, so after a few weeks the demo goes stale (sales open, events start). `task reset` and the steps below give fresh dates.
 
 Log in at http://localhost:5173/login with any of them. To start over: `task reset`, `task up`, `task migrate:up`, `task seed`.
 
@@ -130,6 +133,7 @@ curl.exe -s -D - -o NUL http://localhost:8080/api/v1/venues/<venue id>/layout   
 | Red `NativeCommandError` lines in PowerShell around pnpm commands | PowerShell treats pnpm's command echo on stderr as an error. Harmless: check the exit code, not the colour |
 | `task up` fails with "port is already allocated" | Another program uses the port: change it in `.env` |
 | `task up` hangs or Docker errors | Start Docker Desktop and wait until the engine is running |
+| Integration tests fail with "rootless Docker is not supported on Windows" | testcontainers could not reach Docker's named pipe while many test binaries started containers at once. `task test:go` and `task check` set `DOCKER_HOST` for you; when running `go test` directly, set `$env:DOCKER_HOST = 'npipe:////./pipe/docker_engine'` first. If Docker Desktop is not running, start it |
 | `go test -race` fails with "cgo" or "C compiler" | No C compiler on Windows; the race detector runs in CI (or in WSL) |
 | `task api` fails with "listen on :8080 ... address already in use" | Another API is still running, or another program uses 8080: stop it, or set `HTTP_ADDR` in `.env` |
 | `task api` fails with "invalid configuration" | The message lists every bad setting; fix them in `.env` |
