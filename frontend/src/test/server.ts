@@ -3,13 +3,17 @@ import { setupServer } from 'msw/node'
 
 import type { Session, User } from '@/auth/store'
 
+import { eventPage, testEvents } from './catalogue'
+import { apiURL } from './urls'
+
+export { apiURL }
+
 /**
  * A fake API at the network level (MSW): the app's real client code,
  * middleware included, runs against it. Each test adds the handlers it needs
- * with server.use(...); these defaults describe "no session, API healthy".
+ * with server.use(...); these defaults describe "no session, API healthy,
+ * three upcoming events" (fixtures in ./catalogue.ts).
  */
-export const apiURL = (path: string) => new URL(`/api/v1${path}`, window.location.origin).href
-
 export const testUser: User = {
   id: '01a27811-5a9c-7d08-a213-7196ec6eeb3c',
   email: 'ana@example.com',
@@ -45,6 +49,8 @@ export const defaultHandlers = [
   ),
   http.post(apiURL('/auth/refresh'), () => apiError(401, 'UNAUTHENTICATED')),
   http.post(apiURL('/auth/logout'), () => new HttpResponse(null, { status: 204 })),
+  // The home page lists events, so most page tests need this.
+  http.get(apiURL('/events'), () => HttpResponse.json(eventPage(testEvents))),
 ]
 
 export const server = setupServer(...defaultHandlers)

@@ -6,6 +6,8 @@ import { logout } from '@/auth/actions'
 import { useAuthStore } from '@/auth/store'
 import { Button, buttonVariants } from '@/components/ui/button'
 
+import { ApiVersion } from './ApiVersion'
+
 /** The frame around every page: header with navigation and account actions. */
 export function AppShell() {
   const status = useAuthStore((s) => s.status)
@@ -66,6 +68,11 @@ export function AppShell() {
       <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6">
         <Outlet />
       </main>
+      <footer className="border-t">
+        <div className="mx-auto max-w-5xl px-4 py-3">
+          <ApiVersion />
+        </div>
+      </footer>
     </div>
   )
 }
