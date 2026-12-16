@@ -80,7 +80,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 	api := server{
 		metaHandler:   metaHandler{environment: cfg.Env, now: time.Now},
 		authHandler:   auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
-		venuesHandler: venues.NewHandler(),
+		venuesHandler: venues.NewHandler(venues.NewService(database, logger)),
 	}
 	handler, err := newHandler(handlerDeps{
 		logger:       logger,

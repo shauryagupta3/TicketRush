@@ -38,3 +38,15 @@ sql:
         emit_empty_slices: true
         emit_pointers_for_null_types: true
         omit_unused_structs: true
+  - engine: postgresql
+    schema: db/migrations
+    queries: db/queries/venues.sql
+    gen:
+      go:
+        package: venuesdb
+        out: internal/venues/venuesdb
+        sql_package: pgx/v5
+        emit_json_tags: false
+        emit_empty_slices: true
+        emit_pointers_for_null_types: true
+        omit_unused_structs: true
