@@ -77,12 +77,15 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 		auth.NewHasher(auth.DefaultPasswordParams, 2*runtime.GOMAXPROCS(0), passwordQueueWait),
 		auth.NewTokenIssuer(cfg.Auth.JWTSecret, cfg.Auth.AccessTokenTTL, time.Now),
 		cfg.Auth, logger)
+	// No SeatAvailability yet: the inventory module provides it in step 09.
+	// Until then no event is reported SOLD_OUT.
+	eventsSvc := events.NewService(database, nil, logger)
 
 	api := server{
 		metaHandler:   metaHandler{environment: cfg.Env, now: time.Now},
 		authHandler:   auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
 		venuesHandler: venues.NewHandler(venues.NewService(database, logger)),
-		eventsHandler: events.NewHandler(),
+		eventsHandler: events.NewHandler(eventsSvc),
 	}
 	handler, err := newHandler(handlerDeps{
 		logger:       logger,
