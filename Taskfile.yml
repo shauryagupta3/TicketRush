@@ -102,6 +102,14 @@ tasks:
     cmds:
       - go run ./cmd/migrate force {{.CLI_ARGS}}
 
+  seed:
+    desc: "Create the demo users and venues (idempotent; needs migrations applied; SEED_PASSWORD from .env)"
+    deps: [env]
+    dotenv: ["{{.ROOT_DIR}}/.env"]
+    dir: backend
+    cmds:
+      - go run ./cmd/seed demo
+
   migrate:new:
     desc: "Create an empty up/down migration pair (task migrate:new -- create_holds)"
     dir: backend
