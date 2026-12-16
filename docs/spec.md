@@ -331,9 +331,9 @@ Conventions: primary keys are `uuid DEFAULT uuidv7()` unless noted; times are `t
 
 Indexes: `(status, starts_at)`; `(venue_id)`; `(organizer_id)`.
 
-**price_tiers**: id, event_id (FK), name, price_paise bigint CHECK > 0, sort_order. `UNIQUE(event_id, name)`.
+**price_tiers**: id, event_id (FK), name, price_paise bigint CHECK > 0, sort_order. `UNIQUE(event_id, name)`. The service also refuses names that differ only in letter case, and stores the request order as `sort_order`.
 
-**event_section_tiers**: event_id, section_id, price_tier_id. `PRIMARY KEY(event_id, section_id)`. Publishing requires every section of the venue to have a tier.
+**event_section_tiers**: event_id, section_id, price_tier_id. `PRIMARY KEY(event_id, section_id)`. Publishing requires every section of the venue to have a tier. A section must belong to the event's venue: checked by the service under the event's row lock (the table has no `venue_id` column for a constraint to use).
 
 **event_seats** (the hot table)
 
