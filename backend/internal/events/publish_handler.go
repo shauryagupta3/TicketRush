@@ -21,6 +21,9 @@ type EventDetailReader interface {
 	EventDetail(ctx context.Context, id uuid.UUID) (apigen.EventDetail, error)
 }
 
+// The events Handler is the reader cmd/api passes in.
+var _ EventDetailReader = (*Handler)(nil)
+
 // PublishHandler implements publishing and the event seat map. It is a
 // separate type from Handler so steps 08 and 09 could be built in parallel
 // without editing the same file; they may be merged later. It translates

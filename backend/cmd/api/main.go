@@ -78,20 +78,20 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 		auth.NewHasher(auth.DefaultPasswordParams, 2*runtime.GOMAXPROCS(0), passwordQueueWait),
 		auth.NewTokenIssuer(cfg.Auth.JWTSecret, cfg.Auth.AccessTokenTTL, time.Now),
 		cfg.Auth, logger)
-	// No SeatAvailability yet: the inventory module provides it in step 09.
-	// Until then no event is reported SOLD_OUT.
-	eventsSvc := events.NewService(database, nil, logger)
+	// Inventory tells the events module which events are sold out; events
+	// never reads event_seats itself (docs/spec.md 4.2).
+	inventorySvc := inventory.NewService(database)
+	eventsHandler := events.NewHandler(events.NewService(database, inventorySvc, logger))
 
 	api := server{
 		metaHandler:   metaHandler{environment: cfg.Env, now: time.Now},
 		authHandler:   auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
 		venuesHandler: venues.NewHandler(venues.NewService(database, logger)),
-		eventsHandler: events.NewHandler(eventsSvc),
-		// The publish response is rendered by an interim reader until the
-		// events handler (step 08) is merged; then pass the events handler
-		// here and delete events/publish_detail.go.
-		publishHandler:   events.NewPublishHandler(events.NewPublishService(database, logger), events.NewInterimEventDetails(database)),
-		inventoryHandler: inventory.NewHandler(inventory.NewService(database)),
+		eventsHandler: eventsHandler,
+		// Publishing answers with the same EventDetail as every other
+		// event operation, rendered by the events handler.
+		publishHandler:   events.NewPublishHandler(events.NewPublishService(database, logger), eventsHandler),
+		inventoryHandler: inventory.NewHandler(inventorySvc),
 	}
 	handler, err := newHandler(handlerDeps{
 		logger:       logger,

@@ -10,6 +10,7 @@ import (
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/identity"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/logging"
 )
 
 // fakeEventDetails stands in for the events handler's EventDetail.
@@ -87,15 +88,16 @@ func TestPublishHandler_SeatMapOfADraftIsNotFound(t *testing.T) {
 
 	_, err := h.GetEventSeatMap(context.Background(), apigen.GetEventSeatMapRequestObject{EventId: w.eventID})
 
-	require.ErrorIs(t, err, ErrSeatMapNotFound)
+	require.ErrorIs(t, err, ErrEventNotFound)
 }
 
-func TestInterimEventDetails_RendersThePublishedEvent(t *testing.T) {
+func TestEventDetail_RendersThePublishedEvent(t *testing.T) {
 	w := newPublishWorld(t)
 	_, err := w.svc.Publish(publishAs(w.organizer, identity.RoleOrganizer), w.eventID)
 	require.NoError(t, err)
+	h := NewHandler(NewService(w.db, nil, logging.Discard()))
 
-	d, err := NewInterimEventDetails(w.db).EventDetail(context.Background(), w.eventID)
+	d, err := h.EventDetail(context.Background(), w.eventID)
 
 	require.NoError(t, err)
 	assert.Equal(t, apigen.EventStatusPUBLISHED, d.Status)
@@ -109,6 +111,6 @@ func TestInterimEventDetails_RendersThePublishedEvent(t *testing.T) {
 	assert.Len(t, d.SectionTiers, 3)
 	assert.Equal(t, w.venue.ID, d.Venue.Id)
 
-	_, err = NewInterimEventDetails(w.db).EventDetail(context.Background(), uuid.New())
-	require.ErrorIs(t, err, ErrPublishEventNotFound)
+	_, err = h.EventDetail(context.Background(), uuid.New())
+	require.ErrorIs(t, err, ErrEventNotFound)
 }

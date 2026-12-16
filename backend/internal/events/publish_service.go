@@ -13,7 +13,6 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/events/publishdb"
-	"github.com/shauryagupta3/TicketRush/backend/internal/platform/apperr"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/identity"
 )
@@ -83,13 +82,13 @@ func (s *PublishService) Publish(ctx context.Context, eventID uuid.UUID) (Publis
 		q := publishdb.New(tx)
 		event, err := q.LockEventForPublish(ctx, eventID)
 		if db.IsNoRows(err) {
-			return ErrPublishEventNotFound
+			return ErrEventNotFound
 		}
 		if err != nil {
 			return fmt.Errorf("lock event: %w", err)
 		}
 		if caller.Role != identity.RoleAdmin && event.OrganizerID != caller.UserID {
-			return apperr.ErrForbidden.WithMessage("Only the event's organizer or an admin can publish it.")
+			return ErrNotEventOwner
 		}
 		if event.Status != publishFromStatus {
 			return ErrPublishNotDraft
@@ -183,7 +182,7 @@ type SeatMap struct {
 }
 
 // SeatMap returns the seat map of a published or cancelled event. Drafts
-// and unknown events are ErrSeatMapNotFound.
+// and unknown events are ErrEventNotFound.
 //
 // isCurrent, if not nil, is asked whether the caller already holds the
 // seat map with a given ETag; if so, the seats are not read at all and the
@@ -193,13 +192,13 @@ func (s *PublishService) SeatMap(ctx context.Context, eventID uuid.UUID, isCurre
 	q := publishdb.New(s.db.Pool)
 	event, err := q.GetSeatMapEvent(ctx, eventID)
 	if db.IsNoRows(err) {
-		return SeatMap{}, ErrSeatMapNotFound
+		return SeatMap{}, ErrEventNotFound
 	}
 	if err != nil {
 		return SeatMap{}, fmt.Errorf("read event: %w", err)
 	}
 	if (event.Status != publishedStatus && event.Status != publishCancelledStatus) || event.PublishedAt == nil {
-		return SeatMap{}, ErrSeatMapNotFound
+		return SeatMap{}, ErrEventNotFound
 	}
 
 	m := SeatMap{EventID: event.ID, VenueID: event.VenueID, ETag: seatMapETag(event.ID, *event.PublishedAt)}

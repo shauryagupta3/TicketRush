@@ -99,38 +99,3 @@ FROM event_seats
 WHERE event_id = sqlc.arg(event_id)
 ORDER BY seat_idx;
 
--- Interim event details (publish_detail.go). Step 08 owns the real
--- EventDetail mapping; these two queries and publish_detail.go are deleted
--- when the steps are integrated.
-
--- name: GetInterimEventDetail :one
--- GetInterimEventDetail reads an event with its venue and derives the sale
--- state by the database clock (docs/spec.md 5.5; SOLD_OUT is not derived
--- here). Interim: replaced by the events handler at integration.
-SELECT
-    e.id, e.organizer_id, e.title, e.description, e.category, e.starts_at,
-    e.sale_opens_at, e.status, e.high_demand, e.admission_rate, e.admission_cap,
-    e.seat_total, e.published_at, e.cancelled_at, e.created_at,
-    v.id AS venue_id, v.name AS venue_name, v.city AS venue_city,
-    (CASE
-        WHEN e.status = 'CANCELLED' THEN 'CANCELLED'
-        WHEN e.status = 'DRAFT' THEN 'DRAFT'
-        WHEN now() >= e.starts_at THEN 'SALE_CLOSED'
-        WHEN now() >= e.sale_opens_at THEN 'ON_SALE'
-        WHEN e.high_demand AND now() >= e.sale_opens_at - interval '15 minutes' THEN 'LOBBY'
-        ELSE 'UPCOMING'
-    END)::text AS sale_state,
-    now()::timestamptz AS server_time
-FROM events AS e
-JOIN venues AS v ON v.id = e.venue_id
-WHERE e.id = sqlc.arg(id);
-
--- name: ListInterimSectionTiers :many
--- ListInterimSectionTiers returns the event's section-to-tier mapping in the
--- venue's section order. Interim: replaced by the events handler at
--- integration.
-SELECT est.section_id, vs.name AS section_name, est.price_tier_id
-FROM event_section_tiers AS est
-JOIN venue_sections AS vs ON vs.id = est.section_id
-WHERE est.event_id = sqlc.arg(event_id)
-ORDER BY vs.sort_order;

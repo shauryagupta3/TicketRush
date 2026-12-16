@@ -222,7 +222,7 @@ func TestPublish_WhoMayPublish(t *testing.T) {
 		{"unknown event", func(w publishWorld, _ *testing.T) context.Context {
 			return publishAs(w.organizer, identity.RoleOrganizer)
 		},
-			func(publishWorld) uuid.UUID { return uuid.New() }, ErrPublishEventNotFound},
+			func(publishWorld) uuid.UUID { return uuid.New() }, ErrEventNotFound},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -418,10 +418,10 @@ func TestSeatMap_DraftsAndUnknownEventsAreNotFound(t *testing.T) {
 	w := newPublishWorld(t)
 
 	_, err := w.svc.SeatMap(context.Background(), w.eventID, nil)
-	require.ErrorIs(t, err, ErrSeatMapNotFound, "draft")
+	require.ErrorIs(t, err, ErrEventNotFound, "draft")
 
 	_, err = w.svc.SeatMap(context.Background(), uuid.New(), nil)
-	require.ErrorIs(t, err, ErrSeatMapNotFound, "unknown")
+	require.ErrorIs(t, err, ErrEventNotFound, "unknown")
 }
 
 func TestSeatMapETag_DependsOnEventAndPublicationTime(t *testing.T) {

@@ -24,84 +24,6 @@ func (q *Queries) CountEventTiers(ctx context.Context, eventID uuid.UUID) (int32
 	return tier_count, err
 }
 
-const getInterimEventDetail = `-- name: GetInterimEventDetail :one
-
-SELECT
-    e.id, e.organizer_id, e.title, e.description, e.category, e.starts_at,
-    e.sale_opens_at, e.status, e.high_demand, e.admission_rate, e.admission_cap,
-    e.seat_total, e.published_at, e.cancelled_at, e.created_at,
-    v.id AS venue_id, v.name AS venue_name, v.city AS venue_city,
-    (CASE
-        WHEN e.status = 'CANCELLED' THEN 'CANCELLED'
-        WHEN e.status = 'DRAFT' THEN 'DRAFT'
-        WHEN now() >= e.starts_at THEN 'SALE_CLOSED'
-        WHEN now() >= e.sale_opens_at THEN 'ON_SALE'
-        WHEN e.high_demand AND now() >= e.sale_opens_at - interval '15 minutes' THEN 'LOBBY'
-        ELSE 'UPCOMING'
-    END)::text AS sale_state,
-    now()::timestamptz AS server_time
-FROM events AS e
-JOIN venues AS v ON v.id = e.venue_id
-WHERE e.id = $1
-`
-
-type GetInterimEventDetailRow struct {
-	ID            uuid.UUID
-	OrganizerID   uuid.UUID
-	Title         string
-	Description   string
-	Category      string
-	StartsAt      time.Time
-	SaleOpensAt   time.Time
-	Status        string
-	HighDemand    bool
-	AdmissionRate int32
-	AdmissionCap  int32
-	SeatTotal     *int32
-	PublishedAt   *time.Time
-	CancelledAt   *time.Time
-	CreatedAt     time.Time
-	VenueID       uuid.UUID
-	VenueName     string
-	VenueCity     string
-	SaleState     string
-	ServerTime    time.Time
-}
-
-// Interim event details (publish_detail.go). Step 08 owns the real
-// EventDetail mapping; these two queries and publish_detail.go are deleted
-// when the steps are integrated.
-// GetInterimEventDetail reads an event with its venue and derives the sale
-// state by the database clock (docs/spec.md 5.5; SOLD_OUT is not derived
-// here). Interim: replaced by the events handler at integration.
-func (q *Queries) GetInterimEventDetail(ctx context.Context, id uuid.UUID) (GetInterimEventDetailRow, error) {
-	row := q.db.QueryRow(ctx, getInterimEventDetail, id)
-	var i GetInterimEventDetailRow
-	err := row.Scan(
-		&i.ID,
-		&i.OrganizerID,
-		&i.Title,
-		&i.Description,
-		&i.Category,
-		&i.StartsAt,
-		&i.SaleOpensAt,
-		&i.Status,
-		&i.HighDemand,
-		&i.AdmissionRate,
-		&i.AdmissionCap,
-		&i.SeatTotal,
-		&i.PublishedAt,
-		&i.CancelledAt,
-		&i.CreatedAt,
-		&i.VenueID,
-		&i.VenueName,
-		&i.VenueCity,
-		&i.SaleState,
-		&i.ServerTime,
-	)
-	return i, err
-}
-
 const getSeatMapEvent = `-- name: GetSeatMapEvent :one
 SELECT id, venue_id, status, published_at
 FROM events
@@ -204,43 +126,6 @@ func (q *Queries) ListEventTiers(ctx context.Context, eventID uuid.UUID) ([]List
 			&i.Color,
 			&i.SortOrder,
 		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
-const listInterimSectionTiers = `-- name: ListInterimSectionTiers :many
-SELECT est.section_id, vs.name AS section_name, est.price_tier_id
-FROM event_section_tiers AS est
-JOIN venue_sections AS vs ON vs.id = est.section_id
-WHERE est.event_id = $1
-ORDER BY vs.sort_order
-`
-
-type ListInterimSectionTiersRow struct {
-	SectionID   uuid.UUID
-	SectionName string
-	PriceTierID uuid.UUID
-}
-
-// ListInterimSectionTiers returns the event's section-to-tier mapping in the
-// venue's section order. Interim: replaced by the events handler at
-// integration.
-func (q *Queries) ListInterimSectionTiers(ctx context.Context, eventID uuid.UUID) ([]ListInterimSectionTiersRow, error) {
-	rows, err := q.db.Query(ctx, listInterimSectionTiers, eventID)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ListInterimSectionTiersRow{}
-	for rows.Next() {
-		var i ListInterimSectionTiersRow
-		if err := rows.Scan(&i.SectionID, &i.SectionName, &i.PriceTierID); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

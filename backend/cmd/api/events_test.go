@@ -14,8 +14,11 @@ import (
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 )
 
-// API tests of the events module. Venues are inserted with SQL (the venues
-// module is built in parallel); publishing is simulated with SQL until step 09.
+// API tests of the events module. Venues are inserted with SQL, which keeps
+// these tests independent of the venue import rules. The main flow publishes
+// through the API; list tests that need many published events publish with
+// SQL (publishEvent), since tiers and seats do not matter to them.
+// catalogue_test.go covers the whole flow through the API alone.
 
 type eventsAPI struct {
 	base, dbURL string
@@ -62,7 +65,8 @@ func insertTestVenue(t *testing.T, dbURL, name, city string, sections ...string)
 	return venueID, ids
 }
 
-// publishEvent does what publishing (step 09) will do to the events row.
+// publishEvent marks an event published with SQL, touching only the events
+// row, for list tests where seats and tiers do not matter.
 func (a *eventsAPI) publishEvent(t *testing.T, id uuid.UUID) {
 	t.Helper()
 	execSQL(t, a.dbURL, "UPDATE events SET status = 'PUBLISHED', published_at = now(), seat_total = 2 WHERE id = $1", id)
@@ -145,7 +149,8 @@ func TestEventsAPI_CreateSetTiersPublishAndRead(t *testing.T) {
 	assert.Equal(t, "NOT_FOUND", errorCode(t, res))
 
 	// Published: public, and only the admission settings can change.
-	a.publishEvent(t, ev.Id)
+	res = a.org.do(t, http.MethodPost, eventURL(a.base, ev.Id, "/publish"), nil)
+	require.Equal(t, http.StatusOK, res.status, string(res.body))
 	res = a.anon.do(t, http.MethodGet, a.base+"/events/"+ev.Id.String(), nil)
 	require.Equal(t, http.StatusOK, res.status, string(res.body))
 	pub := decodeDetail(t, res)

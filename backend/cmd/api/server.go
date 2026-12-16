@@ -40,6 +40,11 @@ type server struct {
 
 var _ apigen.StrictServerInterface = server{}
 
+// Modules meet through small interfaces declared by the module that needs
+// them; main.go wires the implementations, and these lines make the
+// compiler check that they fit.
+var _ events.SeatAvailability = (*inventory.Service)(nil)
+
 // metaHandler serves the "meta" operations: information about the service.
 type metaHandler struct {
 	environment string
