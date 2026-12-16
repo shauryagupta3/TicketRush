@@ -30,8 +30,104 @@ tags:
     description: Information about the running service.
   - name: auth
     description: Accounts, login and sessions.
+  - name: venues
+    description: Venue layouts (sections, rows, seats with drawing coordinates). Immutable after import.
 
 paths:
+  /org/venues:
+    post:
+      operationId: importVenue
+      tags: [venues]
+      summary: Import a venue layout
+      description: |
+        Organizers and admins only. Seats are numbered (seat_idx) in the order
+        they appear: section by section, row by row, seat by seat. At most
+        20,000 seats. Within a section, row label plus seat number must be
+        unique; two seats may not share a position. A layout cannot be
+        changed after import.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VenueImport"
+      responses:
+        "201":
+          description: The imported venue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Venue"
+        default:
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listVenues
+      tags: [venues]
+      summary: List venues
+      description: Organizers and admins only. Venues are shared, so every venue is listed, newest first.
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: All venues.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenueList"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /org/venues/{venueId}:
+    get:
+      operationId: getVenue
+      tags: [venues]
+      summary: A venue with its sections
+      description: Organizers and admins only.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+      responses:
+        "200":
+          description: The venue.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Venue"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /venues/{venueId}/layout:
+    get:
+      operationId: getVenueLayout
+      tags: [venues]
+      summary: Seat positions for drawing the map
+      description: |
+        Column-oriented: element i of every seat_* array describes the seat
+        with seat_idx i. Layouts never change, so the response may be cached
+        for a long time (Cache-Control: immutable, ETag).
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/VenueId"
+      responses:
+        "200":
+          description: The layout.
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+            ETag:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VenueLayout"
+        default:
+          $ref: "#/components/responses/Error"
+
   /auth/register:
     post:
       operationId: registerUser
@@ -180,6 +276,14 @@ components:
       description: Access token from /auth/login, /auth/register or /auth/refresh. Valid for 15 minutes.
 
   parameters:
+    VenueId:
+      name: venueId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
     RefreshCookie:
       name: tr_refresh
       in: cookie
@@ -208,6 +312,199 @@ components:
             $ref: "#/components/schemas/ErrorBody"
 
   schemas:
+    VenueImport:
+      type: object
+      additionalProperties: false
+      required: [name, city, sections]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+          example: Demo Arena
+        city:
+          type: string
+          minLength: 1
+          maxLength: 100
+          example: Pune
+        address:
+          type: string
+          maxLength: 500
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/VenueImportSection"
+
+    VenueImportSection:
+      type: object
+      additionalProperties: false
+      required: [name, rows]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: Floor
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 200
+          items:
+            $ref: "#/components/schemas/VenueImportRow"
+
+    VenueImportRow:
+      type: object
+      additionalProperties: false
+      required: [label, seats]
+      properties:
+        label:
+          type: string
+          minLength: 1
+          maxLength: 10
+          example: A
+        seats:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/VenueImportSeat"
+
+    VenueImportSeat:
+      type: object
+      additionalProperties: false
+      required: [number, x, y]
+      properties:
+        number:
+          type: integer
+          minimum: 1
+          maximum: 10000
+        x:
+          type: integer
+          minimum: 0
+          maximum: 100000
+        y:
+          type: integer
+          minimum: 0
+          maximum: 100000
+
+    VenueSummary:
+      type: object
+      additionalProperties: false
+      required: [id, name, city, address, seat_count, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: string
+        address:
+          type: string
+        seat_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+
+    Venue:
+      type: object
+      additionalProperties: false
+      required: [id, name, city, address, seat_count, width, height, sections, created_at]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: string
+        address:
+          type: string
+        seat_count:
+          type: integer
+        width:
+          type: integer
+          description: Largest x coordinate + 1.
+        height:
+          type: integer
+          description: Largest y coordinate + 1.
+        sections:
+          type: array
+          items:
+            $ref: "#/components/schemas/VenueSection"
+        created_at:
+          type: string
+          format: date-time
+
+    VenueSection:
+      type: object
+      additionalProperties: false
+      required: [id, name, sort_order, seat_count]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        sort_order:
+          type: integer
+        seat_count:
+          type: integer
+
+    VenueList:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/VenueSummary"
+
+    VenueLayout:
+      type: object
+      additionalProperties: false
+      description: |
+        One entry per seat in each seat_* array, in seat_idx order. Columns
+        instead of one object per seat keep a 20,000-seat layout small.
+      required: [venue_id, width, height, sections, seat_section, seat_row, seat_number, seat_x, seat_y]
+      properties:
+        venue_id:
+          type: string
+          format: uuid
+        width:
+          type: integer
+        height:
+          type: integer
+        sections:
+          type: array
+          description: Section names in sort order; seat_section holds indexes into this list.
+          items:
+            type: string
+        seat_section:
+          type: array
+          items:
+            type: integer
+        seat_row:
+          type: array
+          items:
+            type: string
+        seat_number:
+          type: array
+          items:
+            type: integer
+        seat_x:
+          type: array
+          items:
+            type: integer
+        seat_y:
+          type: array
+          items:
+            type: integer
+
     RegisterRequest:
       type: object
       additionalProperties: false

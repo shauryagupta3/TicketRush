@@ -22,6 +22,7 @@ import (
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/logging"
+	"github.com/shauryagupta3/TicketRush/backend/internal/venues"
 )
 
 const (
@@ -77,8 +78,9 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 		cfg.Auth, logger)
 
 	api := server{
-		metaHandler: metaHandler{environment: cfg.Env, now: time.Now},
-		Handler:     auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
+		metaHandler:   metaHandler{environment: cfg.Env, now: time.Now},
+		authHandler:   auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
+		venuesHandler: venues.NewHandler(),
 	}
 	handler, err := newHandler(handlerDeps{
 		logger:       logger,

@@ -2,6 +2,8 @@ package migrations_test
 
 import (
 	"context"
+	"io/fs"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -30,10 +32,31 @@ func tables(t *testing.T, url string) []string {
 	return names
 }
 
+// latestVersion is the number of up migrations embedded in the binary.
+func latestVersion(t *testing.T) uint {
+	t.Helper()
+	ups, err := fs.Glob(migrations.FS, "*.up.sql")
+	require.NoError(t, err)
+	require.NotEmpty(t, ups)
+	return uint(len(ups))
+}
+
+func TestMigrations_FilesComeInPairs(t *testing.T) {
+	ups, err := fs.Glob(migrations.FS, "*.up.sql")
+	require.NoError(t, err)
+	for _, up := range ups {
+		down := strings.TrimSuffix(up, ".up.sql") + ".down.sql"
+		_, err := fs.Stat(migrations.FS, down)
+		assert.NoError(t, err, "%s has no matching %s", up, down)
+	}
+}
+
 // TestMigrations_UpDownUp proves every up file and every down file works, and
-// that down really undoes up (applying up again succeeds).
+// that down really undoes up: each single down step removes something, down
+// to nothing, and applying everything again gives the same tables.
 func TestMigrations_UpDownUp(t *testing.T) {
 	url := dbtest.EmptyURL(t)
+	latest := latestVersion(t)
 
 	version, dirty, err := migrations.Version(url)
 	require.NoError(t, err)
@@ -41,22 +64,28 @@ func TestMigrations_UpDownUp(t *testing.T) {
 	assert.False(t, dirty)
 
 	require.NoError(t, migrations.Up(url))
-	assert.Equal(t, []string{"refresh_tokens", "users"}, tables(t, url))
+	full := tables(t, url)
+	assert.Contains(t, full, "users")
+	assert.Contains(t, full, "refresh_tokens")
 	version, dirty, err = migrations.Version(url)
 	require.NoError(t, err)
-	assert.Equal(t, uint(2), version)
+	assert.Equal(t, latest, version)
 	assert.False(t, dirty)
 
 	require.NoError(t, migrations.Up(url), "running up again when up to date is not an error")
 
-	require.NoError(t, migrations.Down(url, 1))
-	assert.Equal(t, []string{"users"}, tables(t, url))
-
-	require.NoError(t, migrations.DownAll(url))
-	assert.Empty(t, tables(t, url))
+	// Step down one migration at a time; each step must change the schema.
+	previous := full
+	for v := latest; v > 0; v-- {
+		require.NoError(t, migrations.Down(url, 1), "down from version %d", v)
+		now := tables(t, url)
+		assert.NotEqual(t, previous, now, "down from version %d removed nothing", v)
+		previous = now
+	}
+	assert.Empty(t, previous)
 
 	require.NoError(t, migrations.Up(url))
-	assert.Equal(t, []string{"refresh_tokens", "users"}, tables(t, url))
+	assert.Equal(t, full, tables(t, url))
 }
 
 func TestDown_RejectsZeroSteps(t *testing.T) {

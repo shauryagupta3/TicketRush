@@ -4,6 +4,76 @@
  */
 
 export interface paths {
+    "/org/venues": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List venues
+         * @description Organizers and admins only. Venues are shared, so every venue is listed, newest first.
+         */
+        get: operations["listVenues"];
+        put?: never;
+        /**
+         * Import a venue layout
+         * @description Organizers and admins only. Seats are numbered (seat_idx) in the order
+         *     they appear: section by section, row by row, seat by seat. At most
+         *     20,000 seats. Within a section, row label plus seat number must be
+         *     unique; two seats may not share a position. A layout cannot be
+         *     changed after import.
+         */
+        post: operations["importVenue"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/venues/{venueId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * A venue with its sections
+         * @description Organizers and admins only.
+         */
+        get: operations["getVenue"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/venues/{venueId}/layout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Seat positions for drawing the map
+         * @description Column-oriented: element i of every seat_* array describes the seat
+         *     with seat_idx i. Layouts never change, so the response may be cached
+         *     for a long time (Cache-Control: immutable, ETag).
+         */
+        get: operations["getVenueLayout"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/auth/register": {
         parameters: {
             query?: never;
@@ -134,6 +204,81 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        VenueImport: {
+            /** @example Demo Arena */
+            name: string;
+            /** @example Pune */
+            city: string;
+            address?: string;
+            sections: components["schemas"]["VenueImportSection"][];
+        };
+        VenueImportSection: {
+            /** @example Floor */
+            name: string;
+            rows: components["schemas"]["VenueImportRow"][];
+        };
+        VenueImportRow: {
+            /** @example A */
+            label: string;
+            seats: components["schemas"]["VenueImportSeat"][];
+        };
+        VenueImportSeat: {
+            number: number;
+            x: number;
+            y: number;
+        };
+        VenueSummary: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            city: string;
+            address: string;
+            seat_count: number;
+            /** Format: date-time */
+            created_at: string;
+        };
+        Venue: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            city: string;
+            address: string;
+            seat_count: number;
+            /** @description Largest x coordinate + 1. */
+            width: number;
+            /** @description Largest y coordinate + 1. */
+            height: number;
+            sections: components["schemas"]["VenueSection"][];
+            /** Format: date-time */
+            created_at: string;
+        };
+        VenueSection: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            sort_order: number;
+            seat_count: number;
+        };
+        VenueList: {
+            items: components["schemas"]["VenueSummary"][];
+        };
+        /**
+         * @description One entry per seat in each seat_* array, in seat_idx order. Columns
+         *     instead of one object per seat keep a 20,000-seat layout small.
+         */
+        VenueLayout: {
+            /** Format: uuid */
+            venue_id: string;
+            width: number;
+            height: number;
+            /** @description Section names in sort order; seat_section holds indexes into this list. */
+            sections: string[];
+            seat_section: number[];
+            seat_row: string[];
+            seat_number: number[];
+            seat_x: number[];
+            seat_y: number[];
+        };
         RegisterRequest: {
             /**
              * Format: email
@@ -224,6 +369,7 @@ export interface components {
         };
     };
     parameters: {
+        VenueId: string;
         /** @description The refresh token, set by the server. Never readable by JavaScript. */
         RefreshCookie: string;
     };
@@ -239,6 +385,100 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listVenues: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description All venues. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VenueList"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    importVenue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VenueImport"];
+            };
+        };
+        responses: {
+            /** @description The imported venue. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Venue"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVenue: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venueId: components["parameters"]["VenueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The venue. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Venue"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getVenueLayout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                venueId: components["parameters"]["VenueId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The layout. */
+            200: {
+                headers: {
+                    "Cache-Control"?: string;
+                    ETag?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VenueLayout"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     registerUser: {
         parameters: {
             query?: never;

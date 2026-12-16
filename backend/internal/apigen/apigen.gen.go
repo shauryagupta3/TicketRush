@@ -145,6 +145,95 @@ type User struct {
 // UserRole defines model for User.Role.
 type UserRole string
 
+// Venue defines model for Venue.
+type Venue struct {
+	Address   string    `json:"address"`
+	City      string    `json:"city"`
+	CreatedAt time.Time `json:"created_at"`
+
+	// Height Largest y coordinate + 1.
+	Height    int                `json:"height"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	SeatCount int                `json:"seat_count"`
+	Sections  []VenueSection     `json:"sections"`
+
+	// Width Largest x coordinate + 1.
+	Width int `json:"width"`
+}
+
+// VenueImport defines model for VenueImport.
+type VenueImport struct {
+	Address *string `json:"address,omitempty"`
+
+	// City Example: Pune
+	City string `json:"city"`
+
+	// Name Example: Demo Arena
+	Name     string               `json:"name"`
+	Sections []VenueImportSection `json:"sections"`
+}
+
+// VenueImportRow defines model for VenueImportRow.
+type VenueImportRow struct {
+	// Label Example: A
+	Label string            `json:"label"`
+	Seats []VenueImportSeat `json:"seats"`
+}
+
+// VenueImportSeat defines model for VenueImportSeat.
+type VenueImportSeat struct {
+	Number int `json:"number"`
+	X      int `json:"x"`
+	Y      int `json:"y"`
+}
+
+// VenueImportSection defines model for VenueImportSection.
+type VenueImportSection struct {
+	// Name Example: Floor
+	Name string           `json:"name"`
+	Rows []VenueImportRow `json:"rows"`
+}
+
+// VenueLayout One entry per seat in each seat_* array, in seat_idx order. Columns
+// instead of one object per seat keep a 20,000-seat layout small.
+type VenueLayout struct {
+	Height      int      `json:"height"`
+	SeatNumber  []int    `json:"seat_number"`
+	SeatRow     []string `json:"seat_row"`
+	SeatSection []int    `json:"seat_section"`
+	SeatX       []int    `json:"seat_x"`
+	SeatY       []int    `json:"seat_y"`
+
+	// Sections Section names in sort order; seat_section holds indexes into this list.
+	Sections []string           `json:"sections"`
+	VenueId  openapi_types.UUID `json:"venue_id"`
+	Width    int                `json:"width"`
+}
+
+// VenueList defines model for VenueList.
+type VenueList struct {
+	Items []VenueSummary `json:"items"`
+}
+
+// VenueSection defines model for VenueSection.
+type VenueSection struct {
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	SeatCount int                `json:"seat_count"`
+	SortOrder int                `json:"sort_order"`
+}
+
+// VenueSummary defines model for VenueSummary.
+type VenueSummary struct {
+	Address   string             `json:"address"`
+	City      string             `json:"city"`
+	CreatedAt time.Time          `json:"created_at"`
+	Id        openapi_types.UUID `json:"id"`
+	Name      string             `json:"name"`
+	SeatCount int                `json:"seat_count"`
+}
+
 // Version defines model for Version.
 type Version struct {
 	// Commit Git commit of the build, or "unknown".
@@ -171,6 +260,9 @@ type VersionEnvironment string
 // RefreshCookie defines model for RefreshCookie.
 type RefreshCookie = string
 
+// VenueId defines model for VenueId.
+type VenueId = openapi_types.UUID
+
 // Error defines model for Error.
 type Error = ErrorBody
 
@@ -192,6 +284,9 @@ type LoginUserJSONRequestBody = LoginRequest
 // RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
 type RegisterUserJSONRequestBody = RegisterRequest
 
+// ImportVenueJSONRequestBody defines body for ImportVenue for application/json ContentType.
+type ImportVenueJSONRequestBody = VenueImport
+
 // ServerInterface represents all server handlers.
 type ServerInterface interface {
 	// LoginUser Log in with email and password
@@ -209,6 +304,18 @@ type ServerInterface interface {
 	// GetMe The logged-in user
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListVenues List venues
+	// (GET /org/venues)
+	ListVenues(w http.ResponseWriter, r *http.Request)
+	// ImportVenue Import a venue layout
+	// (POST /org/venues)
+	ImportVenue(w http.ResponseWriter, r *http.Request)
+	// GetVenue A venue with its sections
+	// (GET /org/venues/{venueId})
+	GetVenue(w http.ResponseWriter, r *http.Request, venueId VenueId)
+	// GetVenueLayout Seat positions for drawing the map
+	// (GET /venues/{venueId}/layout)
+	GetVenueLayout(w http.ResponseWriter, r *http.Request, venueId VenueId)
 	// GetVersion Build and runtime information
 	// (GET /version)
 	GetVersion(w http.ResponseWriter, r *http.Request)
@@ -326,6 +433,86 @@ func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request)
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListVenues operation middleware
+func (siw *ServerInterfaceWrapper) ListVenues(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListVenues(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ImportVenue operation middleware
+func (siw *ServerInterfaceWrapper) ImportVenue(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ImportVenue(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetVenue operation middleware
+func (siw *ServerInterfaceWrapper) GetVenue(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "venueId" -------------
+	var venueId VenueId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "venueId", r.PathValue("venueId"), &venueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "venueId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVenue(w, r, venueId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetVenueLayout operation middleware
+func (siw *ServerInterfaceWrapper) GetVenueLayout(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "venueId" -------------
+	var venueId VenueId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "venueId", r.PathValue("venueId"), &venueId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "venueId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetVenueLayout(w, r, venueId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -469,6 +656,10 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org/venues", wrapper.ListVenues)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/org/venues", wrapper.ImportVenue)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org/venues/{venueId}", wrapper.GetVenue)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/venues/{venueId}/layout", wrapper.GetVenueLayout)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/register", wrapper.RegisterUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/login", wrapper.LoginUser)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/auth/refresh", wrapper.RefreshSession)
@@ -731,6 +922,187 @@ func (response GetMedefaultJSONResponse) VisitGetMeResponse(w http.ResponseWrite
 	return err
 }
 
+type ListVenuesRequestObject struct {
+}
+
+type ListVenuesResponseObject interface {
+	VisitListVenuesResponse(w http.ResponseWriter) error
+}
+
+type ListVenues200JSONResponse VenueList
+
+func (response ListVenues200JSONResponse) VisitListVenuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListVenuesdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response ListVenuesdefaultJSONResponse) VisitListVenuesResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportVenueRequestObject struct {
+	Body *ImportVenueJSONRequestBody
+}
+
+type ImportVenueResponseObject interface {
+	VisitImportVenueResponse(w http.ResponseWriter) error
+}
+
+type ImportVenue201JSONResponse Venue
+
+func (response ImportVenue201JSONResponse) VisitImportVenueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ImportVenuedefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response ImportVenuedefaultJSONResponse) VisitImportVenueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVenueRequestObject struct {
+	VenueId VenueId `json:"venueId"`
+}
+
+type GetVenueResponseObject interface {
+	VisitGetVenueResponse(w http.ResponseWriter) error
+}
+
+type GetVenue200JSONResponse Venue
+
+func (response GetVenue200JSONResponse) VisitGetVenueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVenuedefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response GetVenuedefaultJSONResponse) VisitGetVenueResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVenueLayoutRequestObject struct {
+	VenueId VenueId `json:"venueId"`
+}
+
+type GetVenueLayoutResponseObject interface {
+	VisitGetVenueLayoutResponse(w http.ResponseWriter) error
+}
+
+type GetVenueLayout200ResponseHeaders struct {
+	CacheControl *string
+	ETag         *string
+}
+
+type GetVenueLayout200JSONResponse struct {
+	Body    VenueLayout
+	Headers GetVenueLayout200ResponseHeaders
+}
+
+func (response GetVenueLayout200JSONResponse) VisitGetVenueLayoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	if response.Headers.CacheControl != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "Cache-Control", *response.Headers.CacheControl, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header Cache-Control: %w", err)
+			}
+			w.Header().Set("Cache-Control", v)
+		}
+	}
+	if response.Headers.ETag != nil {
+		{
+			v, err := runtime.StyleParamWithOptions("simple", false, "ETag", *response.Headers.ETag, runtime.StyleParamOptions{ParamLocation: runtime.ParamLocationHeader, Type: "string", Format: ""})
+			if err != nil {
+				return fmt.Errorf("error styling response header ETag: %w", err)
+			}
+			w.Header().Set("ETag", v)
+		}
+	}
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetVenueLayoutdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response GetVenueLayoutdefaultJSONResponse) VisitGetVenueLayoutResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetVersionRequestObject struct {
 }
 
@@ -786,6 +1158,18 @@ type StrictServerInterface interface {
 	// GetMe The logged-in user
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListVenues List venues
+	// (GET /org/venues)
+	ListVenues(ctx context.Context, request ListVenuesRequestObject) (ListVenuesResponseObject, error)
+	// ImportVenue Import a venue layout
+	// (POST /org/venues)
+	ImportVenue(ctx context.Context, request ImportVenueRequestObject) (ImportVenueResponseObject, error)
+	// GetVenue A venue with its sections
+	// (GET /org/venues/{venueId})
+	GetVenue(ctx context.Context, request GetVenueRequestObject) (GetVenueResponseObject, error)
+	// GetVenueLayout Seat positions for drawing the map
+	// (GET /venues/{venueId}/layout)
+	GetVenueLayout(ctx context.Context, request GetVenueLayoutRequestObject) (GetVenueLayoutResponseObject, error)
 	// GetVersion Build and runtime information
 	// (GET /version)
 	GetVersion(ctx context.Context, request GetVersionRequestObject) (GetVersionResponseObject, error)
@@ -971,6 +1355,113 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListVenues operation middleware
+func (sh *strictHandler) ListVenues(w http.ResponseWriter, r *http.Request) {
+	var request ListVenuesRequestObject
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListVenues(ctx, request.(ListVenuesRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListVenues")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListVenuesResponseObject); ok {
+		if err := validResponse.VisitListVenuesResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ImportVenue operation middleware
+func (sh *strictHandler) ImportVenue(w http.ResponseWriter, r *http.Request) {
+	var request ImportVenueRequestObject
+
+	var body ImportVenueJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ImportVenue(ctx, request.(ImportVenueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ImportVenue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ImportVenueResponseObject); ok {
+		if err := validResponse.VisitImportVenueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVenue operation middleware
+func (sh *strictHandler) GetVenue(w http.ResponseWriter, r *http.Request, venueId VenueId) {
+	var request GetVenueRequestObject
+
+	request.VenueId = venueId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetVenue(ctx, request.(GetVenueRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVenue")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVenueResponseObject); ok {
+		if err := validResponse.VisitGetVenueResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetVenueLayout operation middleware
+func (sh *strictHandler) GetVenueLayout(w http.ResponseWriter, r *http.Request, venueId VenueId) {
+	var request GetVenueLayoutRequestObject
+
+	request.VenueId = venueId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetVenueLayout(ctx, request.(GetVenueLayoutRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetVenueLayout")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetVenueLayoutResponseObject); ok {
+		if err := validResponse.VisitGetVenueLayoutResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetVersion operation middleware
 func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 	var request GetVersionRequestObject
@@ -1000,49 +1491,68 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
+	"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",
+	"+/8fAA==",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

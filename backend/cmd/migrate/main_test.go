@@ -34,14 +34,14 @@ func TestRun_UpDownVersion(t *testing.T) {
 	url := dbtest.EmptyURL(t)
 
 	require.NoError(t, run([]string{"up"}, url))
-	v, _, err := migrations.Version(url)
+	latest, _, err := migrations.Version(url)
 	require.NoError(t, err)
-	assert.Equal(t, uint(2), v)
+	require.GreaterOrEqual(t, latest, uint(2))
 
 	require.NoError(t, run([]string{"down"}, url))
-	v, _, err = migrations.Version(url)
+	v, _, err := migrations.Version(url)
 	require.NoError(t, err)
-	assert.Equal(t, uint(1), v)
+	assert.Equal(t, latest-1, v)
 
 	require.NoError(t, run([]string{"version"}, url))
 	require.NoError(t, run([]string{"force", "1"}, url))

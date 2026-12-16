@@ -7,6 +7,15 @@ import (
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/buildinfo"
+	"github.com/shauryagupta3/TicketRush/backend/internal/venues"
+)
+
+// Every module names its handler type Handler. Embedding two types with the
+// same name would give server two fields called Handler, so each one is
+// embedded through a local alias, whose name becomes the field name.
+type (
+	authHandler   = auth.Handler
+	venuesHandler = venues.Handler
 )
 
 // server implements every operation in backend/api/openapi.yaml.
@@ -17,7 +26,8 @@ import (
 // check the contract.
 type server struct {
 	metaHandler
-	*auth.Handler
+	*authHandler
+	*venuesHandler
 }
 
 var _ apigen.StrictServerInterface = server{}
