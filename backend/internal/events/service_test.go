@@ -436,7 +436,7 @@ func TestConcurrentUpdate_ScheduleStaysValid(t *testing.T) {
 	f := newFixture(t)
 	for round := range 5 {
 		ev := f.create(t, f.org, newEvent(f.pune.id, fmt.Sprintf("Race %d", round)))
-		laterSale := ev.StartsAt.Add(-5 * 24 * time.Hour)   // valid with the old start
+		laterSale := ev.StartsAt.Add(-5 * 24 * time.Hour)      // valid with the old start
 		earlierStart := ev.SaleOpensAt.Add(5 * 24 * time.Hour) // valid with the old sale opening, before laterSale
 
 		var wg sync.WaitGroup
@@ -614,7 +614,8 @@ func TestConcurrentSetTiers_ReadersSeeOldOrNewNeverAMix(t *testing.T) {
 		return out
 	}
 
-	ctx, stop := context.WithCancel(context.Background())
+	// Readers run as the organizer until the writers are done.
+	ctx, stop := context.WithCancel(f.org)
 	var wg sync.WaitGroup
 	writeErrs := make(chan error, 100)
 	for w := range 2 {
@@ -635,7 +636,10 @@ func TestConcurrentSetTiers_ReadersSeeOldOrNewNeverAMix(t *testing.T) {
 	for range 3 {
 		reads.Go(func() {
 			for ctx.Err() == nil {
-				d, err := f.svc.GetOwn(f.org, ev.ID)
+				d, err := f.svc.GetOwn(ctx, ev.ID)
+				if ctx.Err() != nil {
+					return // cancelled mid-read: the writers are done
+				}
 				if err != nil {
 					readErrs <- err.Error()
 					return
