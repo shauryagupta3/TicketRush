@@ -10,6 +10,7 @@ import (
 	"compress/flate"
 	"context"
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -21,6 +22,90 @@ import (
 	"github.com/oapi-codegen/runtime"
 	openapi_types "github.com/oapi-codegen/runtime/types"
 )
+
+// Defines values for EventCategory.
+const (
+	Comedy     EventCategory = "comedy"
+	Conference EventCategory = "conference"
+	Music      EventCategory = "music"
+	Other      EventCategory = "other"
+	Sports     EventCategory = "sports"
+	Theatre    EventCategory = "theatre"
+)
+
+// Valid indicates whether the value is a known member of the EventCategory enum.
+func (e EventCategory) Valid() bool {
+	switch e {
+	case Comedy:
+		return true
+	case Conference:
+		return true
+	case Music:
+		return true
+	case Other:
+		return true
+	case Sports:
+		return true
+	case Theatre:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for EventStatus.
+const (
+	EventStatusCANCELLED EventStatus = "CANCELLED"
+	EventStatusDRAFT     EventStatus = "DRAFT"
+	EventStatusPUBLISHED EventStatus = "PUBLISHED"
+)
+
+// Valid indicates whether the value is a known member of the EventStatus enum.
+func (e EventStatus) Valid() bool {
+	switch e {
+	case EventStatusCANCELLED:
+		return true
+	case EventStatusDRAFT:
+		return true
+	case EventStatusPUBLISHED:
+		return true
+	default:
+		return false
+	}
+}
+
+// Defines values for SaleState.
+const (
+	SaleStateCANCELLED  SaleState = "CANCELLED"
+	SaleStateDRAFT      SaleState = "DRAFT"
+	SaleStateLOBBY      SaleState = "LOBBY"
+	SaleStateONSALE     SaleState = "ON_SALE"
+	SaleStateSALECLOSED SaleState = "SALE_CLOSED"
+	SaleStateSOLDOUT    SaleState = "SOLD_OUT"
+	SaleStateUPCOMING   SaleState = "UPCOMING"
+)
+
+// Valid indicates whether the value is a known member of the SaleState enum.
+func (e SaleState) Valid() bool {
+	switch e {
+	case SaleStateCANCELLED:
+		return true
+	case SaleStateDRAFT:
+		return true
+	case SaleStateLOBBY:
+		return true
+	case SaleStateONSALE:
+		return true
+	case SaleStateSALECLOSED:
+		return true
+	case SaleStateSOLDOUT:
+		return true
+	case SaleStateUPCOMING:
+		return true
+	default:
+		return false
+	}
+}
 
 // Defines values for SessionTokenType.
 const (
@@ -101,10 +186,147 @@ type ErrorPayload struct {
 	RequestId *string `json:"request_id,omitempty"`
 }
 
+// EventCategory defines model for EventCategory.
+type EventCategory string
+
+// EventCreate defines model for EventCreate.
+type EventCreate struct {
+	// AdmissionCap Most customers admitted at once (high-demand events).
+	AdmissionCap *int `json:"admission_cap,omitempty"`
+
+	// AdmissionRate Waiting room admissions per second (high-demand events).
+	AdmissionRate *int          `json:"admission_rate,omitempty"`
+	Category      EventCategory `json:"category"`
+	Description   *string       `json:"description,omitempty"`
+	HighDemand    *bool         `json:"high_demand,omitempty"`
+
+	// SaleOpensAt Must be before starts_at.
+	SaleOpensAt time.Time          `json:"sale_opens_at"`
+	StartsAt    time.Time          `json:"starts_at"`
+	Title       string             `json:"title"`
+	VenueId     openapi_types.UUID `json:"venue_id"`
+}
+
+// EventDetail defines model for EventDetail.
+type EventDetail struct {
+	AdmissionCap   int                `json:"admission_cap"`
+	AdmissionRate  int                `json:"admission_rate"`
+	CancelledAt    *time.Time         `json:"cancelled_at"`
+	Category       EventCategory      `json:"category"`
+	CreatedAt      time.Time          `json:"created_at"`
+	Description    string             `json:"description"`
+	HighDemand     bool               `json:"high_demand"`
+	Id             openapi_types.UUID `json:"id"`
+	OrganizerId    openapi_types.UUID `json:"organizer_id"`
+	PriceFromPaise *int64             `json:"price_from_paise"`
+	PublishedAt    *time.Time         `json:"published_at"`
+	SaleOpensAt    time.Time          `json:"sale_opens_at"`
+
+	// SaleState Derived, never stored (docs/spec.md 5.5): DRAFT (not published),
+	// UPCOMING, LOBBY (high-demand, last 15 minutes before the sale),
+	// ON_SALE, SOLD_OUT, SALE_CLOSED (the event has started), CANCELLED.
+	SaleState SaleState `json:"sale_state"`
+
+	// SeatTotal Set when the event is published.
+	SeatTotal    *int          `json:"seat_total"`
+	SectionTiers []SectionTier `json:"section_tiers"`
+
+	// ServerTime The server's clock, for countdowns that do not trust the browser's clock.
+	ServerTime time.Time `json:"server_time"`
+	StartsAt   time.Time `json:"starts_at"`
+
+	// Status Stored status (docs/spec.md 5.5).
+	Status EventStatus `json:"status"`
+	Tiers  []PriceTier `json:"tiers"`
+	Title  string      `json:"title"`
+	Venue  EventVenue  `json:"venue"`
+}
+
+// EventPage defines model for EventPage.
+type EventPage struct {
+	Items []EventSummary `json:"items"`
+
+	// NextCursor Pass as cursor to get the next page; null on the last page.
+	NextCursor *string `json:"next_cursor"`
+}
+
+// EventStatus Stored status (docs/spec.md 5.5).
+type EventStatus string
+
+// EventSummary defines model for EventSummary.
+type EventSummary struct {
+	Category   EventCategory      `json:"category"`
+	HighDemand bool               `json:"high_demand"`
+	Id         openapi_types.UUID `json:"id"`
+
+	// PriceFromPaise The cheapest tier, or null before tiers are set.
+	PriceFromPaise *int64    `json:"price_from_paise"`
+	SaleOpensAt    time.Time `json:"sale_opens_at"`
+
+	// SaleState Derived, never stored (docs/spec.md 5.5): DRAFT (not published),
+	// UPCOMING, LOBBY (high-demand, last 15 minutes before the sale),
+	// ON_SALE, SOLD_OUT, SALE_CLOSED (the event has started), CANCELLED.
+	SaleState SaleState `json:"sale_state"`
+	StartsAt  time.Time `json:"starts_at"`
+
+	// Status Stored status (docs/spec.md 5.5).
+	Status EventStatus `json:"status"`
+	Title  string      `json:"title"`
+	Venue  EventVenue  `json:"venue"`
+}
+
+// EventTiersUpdate defines model for EventTiersUpdate.
+type EventTiersUpdate struct {
+	Sections []SectionTierInput `json:"sections"`
+	Tiers    []PriceTierInput   `json:"tiers"`
+}
+
+// EventUpdate Only the fields present change.
+type EventUpdate struct {
+	AdmissionCap  *int           `json:"admission_cap,omitempty"`
+	AdmissionRate *int           `json:"admission_rate,omitempty"`
+	Category      *EventCategory `json:"category,omitempty"`
+	Description   *string        `json:"description,omitempty"`
+	HighDemand    *bool          `json:"high_demand,omitempty"`
+	SaleOpensAt   *time.Time     `json:"sale_opens_at,omitempty"`
+	StartsAt      *time.Time     `json:"starts_at,omitempty"`
+	Title         *string        `json:"title,omitempty"`
+}
+
+// EventVenue defines model for EventVenue.
+type EventVenue struct {
+	City string             `json:"city"`
+	Id   openapi_types.UUID `json:"id"`
+	Name string             `json:"name"`
+}
+
 // LoginRequest defines model for LoginRequest.
 type LoginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
+}
+
+// PriceTier defines model for PriceTier.
+type PriceTier struct {
+	Color      string             `json:"color"`
+	Id         openapi_types.UUID `json:"id"`
+	Name       string             `json:"name"`
+	PricePaise int64              `json:"price_paise"`
+	SortOrder  int                `json:"sort_order"`
+}
+
+// PriceTierInput defines model for PriceTierInput.
+type PriceTierInput struct {
+	// Color Example: #d4a017
+	Color string `json:"color"`
+
+	// Name Example: Gold
+	Name string `json:"name"`
+
+	// PricePaise Price in paise (1 rupee = 100 paise), at most 1,00,000 rupees.
+	//
+	// Example: 250000
+	PricePaise int64 `json:"price_paise"`
 }
 
 // RegisterRequest defines model for RegisterRequest.
@@ -114,6 +336,26 @@ type RegisterRequest struct {
 
 	// Password 10 to 128 characters. No rules about character types (NIST SP 800-63B).
 	Password string `json:"password"`
+}
+
+// SaleState Derived, never stored (docs/spec.md 5.5): DRAFT (not published),
+// UPCOMING, LOBBY (high-demand, last 15 minutes before the sale),
+// ON_SALE, SOLD_OUT, SALE_CLOSED (the event has started), CANCELLED.
+type SaleState string
+
+// SectionTier defines model for SectionTier.
+type SectionTier struct {
+	SectionId   openapi_types.UUID `json:"section_id"`
+	SectionName string             `json:"section_name"`
+	TierId      openapi_types.UUID `json:"tier_id"`
+}
+
+// SectionTierInput defines model for SectionTierInput.
+type SectionTierInput struct {
+	SectionId openapi_types.UUID `json:"section_id"`
+
+	// Tier Name of a tier in the same request.
+	Tier string `json:"tier"`
 }
 
 // Session defines model for Session.
@@ -257,6 +499,15 @@ type Version struct {
 // VersionEnvironment defines model for Version.Environment.
 type VersionEnvironment string
 
+// Cursor defines model for Cursor.
+type Cursor = string
+
+// EventId defines model for EventId.
+type EventId = openapi_types.UUID
+
+// Limit defines model for Limit.
+type Limit = int
+
 // RefreshCookie defines model for RefreshCookie.
 type RefreshCookie = string
 
@@ -278,11 +529,51 @@ type RefreshSessionParams struct {
 	TrRefresh *RefreshCookie `form:"tr_refresh,omitempty" json:"tr_refresh,omitempty"`
 }
 
+// ListEventsParams defines parameters for ListEvents.
+type ListEventsParams struct {
+	// City Venue city, case-insensitive exact match.
+	City     *string        `form:"city,omitempty" json:"city,omitempty"`
+	Category *EventCategory `form:"category,omitempty" json:"category,omitempty"`
+
+	// From Only events starting at or after this time.
+	From *time.Time `form:"from,omitempty" json:"from,omitempty"`
+
+	// To Only events starting before this time.
+	To *time.Time `form:"to,omitempty" json:"to,omitempty"`
+
+	// Q Words in the title, case-insensitive.
+	Q *string `form:"q,omitempty" json:"q,omitempty"`
+
+	// Cursor The next_cursor of the previous page. Opaque.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
+// ListOrgEventsParams defines parameters for ListOrgEvents.
+type ListOrgEventsParams struct {
+	// Cursor The next_cursor of the previous page. Opaque.
+	Cursor *Cursor `form:"cursor,omitempty" json:"cursor,omitempty"`
+
+	// Limit Page size.
+	Limit *Limit `form:"limit,omitempty" json:"limit,omitempty"`
+}
+
 // LoginUserJSONRequestBody defines body for LoginUser for application/json ContentType.
 type LoginUserJSONRequestBody = LoginRequest
 
 // RegisterUserJSONRequestBody defines body for RegisterUser for application/json ContentType.
 type RegisterUserJSONRequestBody = RegisterRequest
+
+// CreateEventJSONRequestBody defines body for CreateEvent for application/json ContentType.
+type CreateEventJSONRequestBody = EventCreate
+
+// UpdateEventJSONRequestBody defines body for UpdateEvent for application/json ContentType.
+type UpdateEventJSONRequestBody = EventUpdate
+
+// SetEventTiersJSONRequestBody defines body for SetEventTiers for application/json ContentType.
+type SetEventTiersJSONRequestBody = EventTiersUpdate
 
 // ImportVenueJSONRequestBody defines body for ImportVenue for application/json ContentType.
 type ImportVenueJSONRequestBody = VenueImport
@@ -301,9 +592,30 @@ type ServerInterface interface {
 	// RegisterUser Create an account and log in
 	// (POST /auth/register)
 	RegisterUser(w http.ResponseWriter, r *http.Request)
+	// ListEvents Search published events
+	// (GET /events)
+	ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams)
+	// GetEvent An event with its tiers and sale state
+	// (GET /events/{eventId})
+	GetEvent(w http.ResponseWriter, r *http.Request, eventId EventId)
 	// GetMe The logged-in user
 	// (GET /me)
 	GetMe(w http.ResponseWriter, r *http.Request)
+	// ListOrgEvents The caller's events, drafts included
+	// (GET /org/events)
+	ListOrgEvents(w http.ResponseWriter, r *http.Request, params ListOrgEventsParams)
+	// CreateEvent Create a draft event
+	// (POST /org/events)
+	CreateEvent(w http.ResponseWriter, r *http.Request)
+	// GetOrgEvent One of the caller's events, drafts included
+	// (GET /org/events/{eventId})
+	GetOrgEvent(w http.ResponseWriter, r *http.Request, eventId EventId)
+	// UpdateEvent Change an event
+	// (PATCH /org/events/{eventId})
+	UpdateEvent(w http.ResponseWriter, r *http.Request, eventId EventId)
+	// SetEventTiers Set the price tiers and which section is sold at which tier
+	// (PUT /org/events/{eventId}/tiers)
+	SetEventTiers(w http.ResponseWriter, r *http.Request, eventId EventId)
 	// ListVenues List venues
 	// (GET /org/venues)
 	ListVenues(w http.ResponseWriter, r *http.Request)
@@ -428,11 +740,286 @@ func (siw *ServerInterfaceWrapper) RegisterUser(w http.ResponseWriter, r *http.R
 	handler.ServeHTTP(w, r)
 }
 
+// ListEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListEventsParams
+
+	// ------------- Optional query parameter "city" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "city", r.URL.Query(), &params.City, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "city"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "city", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "category" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "category", r.URL.Query(), &params.Category, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "category"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "category", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "from" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "from", r.URL.Query(), &params.From, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "from"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "from", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "to" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "to", r.URL.Query(), &params.To, runtime.BindQueryParameterOptions{Type: "string", Format: "date-time"})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "to"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "to", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "q" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "q", r.URL.Query(), &params.Q, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "q"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "q", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetEvent operation middleware
+func (siw *ServerInterfaceWrapper) GetEvent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetEvent(w, r, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
 // GetMe operation middleware
 func (siw *ServerInterfaceWrapper) GetMe(w http.ResponseWriter, r *http.Request) {
 
 	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		siw.Handler.GetMe(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// ListOrgEvents operation middleware
+func (siw *ServerInterfaceWrapper) ListOrgEvents(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// Parameter object where we will unmarshal all parameters from the context
+	var params ListOrgEventsParams
+
+	// ------------- Optional query parameter "cursor" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "cursor", r.URL.Query(), &params.Cursor, runtime.BindQueryParameterOptions{Type: "string", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "cursor"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "cursor", Err: err})
+		}
+		return
+	}
+
+	// ------------- Optional query parameter "limit" -------------
+
+	err = runtime.BindQueryParameterWithOptions("form", true, false, "limit", r.URL.Query(), &params.Limit, runtime.BindQueryParameterOptions{Type: "integer", Format: ""})
+	if err != nil {
+		var requiredError *runtime.RequiredParameterError
+		if errors.As(err, &requiredError) {
+			siw.ErrorHandlerFunc(w, r, &RequiredParamError{ParamName: "limit"})
+		} else {
+			siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "limit", Err: err})
+		}
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.ListOrgEvents(w, r, params)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// CreateEvent operation middleware
+func (siw *ServerInterfaceWrapper) CreateEvent(w http.ResponseWriter, r *http.Request) {
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.CreateEvent(w, r)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// GetOrgEvent operation middleware
+func (siw *ServerInterfaceWrapper) GetOrgEvent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.GetOrgEvent(w, r, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// UpdateEvent operation middleware
+func (siw *ServerInterfaceWrapper) UpdateEvent(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.UpdateEvent(w, r, eventId)
+	}))
+
+	for _, middleware := range siw.HandlerMiddlewares {
+		handler = middleware(handler)
+	}
+
+	handler.ServeHTTP(w, r)
+}
+
+// SetEventTiers operation middleware
+func (siw *ServerInterfaceWrapper) SetEventTiers(w http.ResponseWriter, r *http.Request) {
+
+	var err error
+	_ = err
+
+	// ------------- Path parameter "eventId" -------------
+	var eventId EventId
+
+	err = runtime.BindStyledParameterWithOptions("simple", "eventId", r.PathValue("eventId"), &eventId, runtime.BindStyledParameterOptions{ParamLocation: runtime.ParamLocationPath, Explode: false, Required: true, Type: "string", Format: "uuid", ValueIsUnescaped: true})
+	if err != nil {
+		siw.ErrorHandlerFunc(w, r, &InvalidParamFormatError{ParamName: "eventId", Err: err})
+		return
+	}
+
+	handler := http.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		siw.Handler.SetEventTiers(w, r, eventId)
 	}))
 
 	for _, middleware := range siw.HandlerMiddlewares {
@@ -656,6 +1243,13 @@ func HandlerWithOptions(si ServerInterface, options StdHTTPServerOptions) http.H
 		ErrorHandlerFunc:   options.ErrorHandlerFunc,
 	}
 
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events", wrapper.ListEvents)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/events/{eventId}", wrapper.GetEvent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org/events", wrapper.ListOrgEvents)
+	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/org/events", wrapper.CreateEvent)
+	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org/events/{eventId}", wrapper.GetOrgEvent)
+	m.HandleFunc(http.MethodPatch+" "+options.BaseURL+"/org/events/{eventId}", wrapper.UpdateEvent)
+	m.HandleFunc(http.MethodPut+" "+options.BaseURL+"/org/events/{eventId}/tiers", wrapper.SetEventTiers)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org/venues", wrapper.ListVenues)
 	m.HandleFunc(http.MethodPost+" "+options.BaseURL+"/org/venues", wrapper.ImportVenue)
 	m.HandleFunc(http.MethodGet+" "+options.BaseURL+"/org/venues/{venueId}", wrapper.GetVenue)
@@ -884,6 +1478,84 @@ func (response RegisterUserdefaultJSONResponse) VisitRegisterUserResponse(w http
 	return err
 }
 
+type ListEventsRequestObject struct {
+	Params ListEventsParams
+}
+
+type ListEventsResponseObject interface {
+	VisitListEventsResponse(w http.ResponseWriter) error
+}
+
+type ListEvents200JSONResponse EventPage
+
+func (response ListEvents200JSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListEventsdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response ListEventsdefaultJSONResponse) VisitListEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventRequestObject struct {
+	EventId EventId `json:"eventId"`
+}
+
+type GetEventResponseObject interface {
+	VisitGetEventResponse(w http.ResponseWriter) error
+}
+
+type GetEvent200JSONResponse EventDetail
+
+func (response GetEvent200JSONResponse) VisitGetEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetEventdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response GetEventdefaultJSONResponse) VisitGetEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
 type GetMeRequestObject struct {
 }
 
@@ -911,6 +1583,203 @@ type GetMedefaultJSONResponse struct {
 }
 
 func (response GetMedefaultJSONResponse) VisitGetMeResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgEventsRequestObject struct {
+	Params ListOrgEventsParams
+}
+
+type ListOrgEventsResponseObject interface {
+	VisitListOrgEventsResponse(w http.ResponseWriter) error
+}
+
+type ListOrgEvents200JSONResponse EventPage
+
+func (response ListOrgEvents200JSONResponse) VisitListOrgEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type ListOrgEventsdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response ListOrgEventsdefaultJSONResponse) VisitListOrgEventsResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventRequestObject struct {
+	Body *CreateEventJSONRequestBody
+}
+
+type CreateEventResponseObject interface {
+	VisitCreateEventResponse(w http.ResponseWriter) error
+}
+
+type CreateEvent201JSONResponse EventDetail
+
+func (response CreateEvent201JSONResponse) VisitCreateEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(201)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type CreateEventdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response CreateEventdefaultJSONResponse) VisitCreateEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgEventRequestObject struct {
+	EventId EventId `json:"eventId"`
+}
+
+type GetOrgEventResponseObject interface {
+	VisitGetOrgEventResponse(w http.ResponseWriter) error
+}
+
+type GetOrgEvent200JSONResponse EventDetail
+
+func (response GetOrgEvent200JSONResponse) VisitGetOrgEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type GetOrgEventdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response GetOrgEventdefaultJSONResponse) VisitGetOrgEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventRequestObject struct {
+	EventId EventId `json:"eventId"`
+	Body    *UpdateEventJSONRequestBody
+}
+
+type UpdateEventResponseObject interface {
+	VisitUpdateEventResponse(w http.ResponseWriter) error
+}
+
+type UpdateEvent200JSONResponse EventDetail
+
+func (response UpdateEvent200JSONResponse) VisitUpdateEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type UpdateEventdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response UpdateEventdefaultJSONResponse) VisitUpdateEventResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(response.StatusCode)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEventTiersRequestObject struct {
+	EventId EventId `json:"eventId"`
+	Body    *SetEventTiersJSONRequestBody
+}
+
+type SetEventTiersResponseObject interface {
+	VisitSetEventTiersResponse(w http.ResponseWriter) error
+}
+
+type SetEventTiers200JSONResponse EventDetail
+
+func (response SetEventTiers200JSONResponse) VisitSetEventTiersResponse(w http.ResponseWriter) error {
+
+	var buf bytes.Buffer
+	if err := runtime.JSONMarshalWrite(&buf, response); err != nil {
+		return err
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(200)
+	_, err := buf.WriteTo(w)
+	return err
+}
+
+type SetEventTiersdefaultJSONResponse struct {
+	Body       ErrorBody
+	StatusCode int
+}
+
+func (response SetEventTiersdefaultJSONResponse) VisitSetEventTiersResponse(w http.ResponseWriter) error {
 
 	var buf bytes.Buffer
 	if err := runtime.JSONMarshalWrite(&buf, response.Body); err != nil {
@@ -1155,9 +2024,30 @@ type StrictServerInterface interface {
 	// RegisterUser Create an account and log in
 	// (POST /auth/register)
 	RegisterUser(ctx context.Context, request RegisterUserRequestObject) (RegisterUserResponseObject, error)
+	// ListEvents Search published events
+	// (GET /events)
+	ListEvents(ctx context.Context, request ListEventsRequestObject) (ListEventsResponseObject, error)
+	// GetEvent An event with its tiers and sale state
+	// (GET /events/{eventId})
+	GetEvent(ctx context.Context, request GetEventRequestObject) (GetEventResponseObject, error)
 	// GetMe The logged-in user
 	// (GET /me)
 	GetMe(ctx context.Context, request GetMeRequestObject) (GetMeResponseObject, error)
+	// ListOrgEvents The caller's events, drafts included
+	// (GET /org/events)
+	ListOrgEvents(ctx context.Context, request ListOrgEventsRequestObject) (ListOrgEventsResponseObject, error)
+	// CreateEvent Create a draft event
+	// (POST /org/events)
+	CreateEvent(ctx context.Context, request CreateEventRequestObject) (CreateEventResponseObject, error)
+	// GetOrgEvent One of the caller's events, drafts included
+	// (GET /org/events/{eventId})
+	GetOrgEvent(ctx context.Context, request GetOrgEventRequestObject) (GetOrgEventResponseObject, error)
+	// UpdateEvent Change an event
+	// (PATCH /org/events/{eventId})
+	UpdateEvent(ctx context.Context, request UpdateEventRequestObject) (UpdateEventResponseObject, error)
+	// SetEventTiers Set the price tiers and which section is sold at which tier
+	// (PUT /org/events/{eventId}/tiers)
+	SetEventTiers(ctx context.Context, request SetEventTiersRequestObject) (SetEventTiersResponseObject, error)
 	// ListVenues List venues
 	// (GET /org/venues)
 	ListVenues(ctx context.Context, request ListVenuesRequestObject) (ListVenuesResponseObject, error)
@@ -1331,6 +2221,58 @@ func (sh *strictHandler) RegisterUser(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// ListEvents operation middleware
+func (sh *strictHandler) ListEvents(w http.ResponseWriter, r *http.Request, params ListEventsParams) {
+	var request ListEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListEvents(ctx, request.(ListEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListEventsResponseObject); ok {
+		if err := validResponse.VisitListEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetEvent operation middleware
+func (sh *strictHandler) GetEvent(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request GetEventRequestObject
+
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetEvent(ctx, request.(GetEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetEventResponseObject); ok {
+		if err := validResponse.VisitGetEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
 // GetMe operation middleware
 func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 	var request GetMeRequestObject
@@ -1348,6 +2290,155 @@ func (sh *strictHandler) GetMe(w http.ResponseWriter, r *http.Request) {
 		sh.options.ResponseErrorHandlerFunc(w, r, err)
 	} else if validResponse, ok := response.(GetMeResponseObject); ok {
 		if err := validResponse.VisitGetMeResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// ListOrgEvents operation middleware
+func (sh *strictHandler) ListOrgEvents(w http.ResponseWriter, r *http.Request, params ListOrgEventsParams) {
+	var request ListOrgEventsRequestObject
+
+	request.Params = params
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.ListOrgEvents(ctx, request.(ListOrgEventsRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "ListOrgEvents")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(ListOrgEventsResponseObject); ok {
+		if err := validResponse.VisitListOrgEventsResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// CreateEvent operation middleware
+func (sh *strictHandler) CreateEvent(w http.ResponseWriter, r *http.Request) {
+	var request CreateEventRequestObject
+
+	var body CreateEventJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.CreateEvent(ctx, request.(CreateEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "CreateEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(CreateEventResponseObject); ok {
+		if err := validResponse.VisitCreateEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// GetOrgEvent operation middleware
+func (sh *strictHandler) GetOrgEvent(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request GetOrgEventRequestObject
+
+	request.EventId = eventId
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.GetOrgEvent(ctx, request.(GetOrgEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "GetOrgEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(GetOrgEventResponseObject); ok {
+		if err := validResponse.VisitGetOrgEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// UpdateEvent operation middleware
+func (sh *strictHandler) UpdateEvent(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request UpdateEventRequestObject
+
+	request.EventId = eventId
+
+	var body UpdateEventJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.UpdateEvent(ctx, request.(UpdateEventRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "UpdateEvent")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(UpdateEventResponseObject); ok {
+		if err := validResponse.VisitUpdateEventResponse(w); err != nil {
+			sh.options.ResponseErrorHandlerFunc(w, r, err)
+		}
+	} else if response != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, fmt.Errorf("unexpected response type: %T", response))
+	}
+}
+
+// SetEventTiers operation middleware
+func (sh *strictHandler) SetEventTiers(w http.ResponseWriter, r *http.Request, eventId EventId) {
+	var request SetEventTiersRequestObject
+
+	request.EventId = eventId
+
+	var body SetEventTiersJSONRequestBody
+	if err := runtime.BindJSONBody(r, &body); err != nil {
+		sh.options.RequestErrorHandlerFunc(w, r, fmt.Errorf("can't decode JSON body: %w", err))
+		return
+	}
+	request.Body = &body
+
+	handler := func(ctx context.Context, w http.ResponseWriter, r *http.Request, request any) (any, error) {
+		return sh.ssi.SetEventTiers(ctx, request.(SetEventTiersRequestObject))
+	}
+	for _, middleware := range sh.middlewares {
+		handler = middleware(handler, "SetEventTiers")
+	}
+
+	response, err := handler(r.Context(), w, r, request)
+
+	if err != nil {
+		sh.options.ResponseErrorHandlerFunc(w, r, err)
+	} else if validResponse, ok := response.(SetEventTiersResponseObject); ok {
+		if err := validResponse.VisitSetEventTiersResponse(w); err != nil {
 			sh.options.ResponseErrorHandlerFunc(w, r, err)
 		}
 	} else if response != nil {
@@ -1491,68 +2582,100 @@ func (sh *strictHandler) GetVersion(w http.ResponseWriter, r *http.Request) {
 // const string: with thousands of chunks the chained `+` fold is several
 // times slower for the Go compiler than parsing a slice literal.
 var swaggerSpec = []string{
-	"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",
-	"+/8fAA==",
+	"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",
 }
 
 // decodeSpec returns the embedded OpenAPI spec as raw JSON bytes,

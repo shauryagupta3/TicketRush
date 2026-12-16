@@ -6,6 +6,7 @@ import (
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
+	"github.com/shauryagupta3/TicketRush/backend/internal/events"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/buildinfo"
 	"github.com/shauryagupta3/TicketRush/backend/internal/venues"
 )
@@ -16,6 +17,7 @@ import (
 type (
 	authHandler   = auth.Handler
 	venuesHandler = venues.Handler
+	eventsHandler = events.Handler
 )
 
 // server implements every operation in backend/api/openapi.yaml.
@@ -28,6 +30,7 @@ type server struct {
 	metaHandler
 	*authHandler
 	*venuesHandler
+	*eventsHandler
 }
 
 var _ apigen.StrictServerInterface = server{}

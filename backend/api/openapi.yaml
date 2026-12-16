@@ -32,8 +32,202 @@ tags:
     description: Accounts, login and sessions.
   - name: venues
     description: Venue layouts (sections, rows, seats with drawing coordinates). Immutable after import.
+  - name: events
+    description: Events, price tiers and their sale state.
 
 paths:
+  /events:
+    get:
+      operationId: listEvents
+      tags: [events]
+      summary: Search published events
+      description: |
+        Published and cancelled events that have not started yet, soonest
+        first. Filters combine with AND. Results are paged with an opaque
+        cursor: pass next_cursor back as cursor for the next page.
+      security: []
+      parameters:
+        - name: city
+          in: query
+          description: Venue city, case-insensitive exact match.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - name: category
+          in: query
+          schema:
+            $ref: "#/components/schemas/EventCategory"
+        - name: from
+          in: query
+          description: Only events starting at or after this time.
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          description: Only events starting before this time.
+          schema:
+            type: string
+            format: date-time
+        - name: q
+          in: query
+          description: Words in the title, case-insensitive.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 100
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /events/{eventId}:
+    get:
+      operationId: getEvent
+      tags: [events]
+      summary: An event with its tiers and sale state
+      description: Drafts are not visible here (404); organizers see them under /org/events.
+      security: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /org/events:
+    post:
+      operationId: createEvent
+      tags: [events]
+      summary: Create a draft event
+      description: Organizers and admins only. The event starts as a draft owned by the caller.
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventCreate"
+      responses:
+        "201":
+          description: The draft.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: listOrgEvents
+      tags: [events]
+      summary: The caller's events, drafts included
+      description: Organizers see their own events, admins see all. Newest first.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/Cursor"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: One page of events.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventPage"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /org/events/{eventId}:
+    get:
+      operationId: getOrgEvent
+      tags: [events]
+      summary: One of the caller's events, drafts included
+      description: The owner or an admin.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      responses:
+        "200":
+          description: The event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateEvent
+      tags: [events]
+      summary: Change an event
+      description: |
+        The owner or an admin. A draft can change everything except its
+        venue. After publishing, only admission_rate and admission_cap can
+        change; anything else is EVENT_NOT_EDITABLE.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventUpdate"
+      responses:
+        "200":
+          description: The updated event.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+
+  /org/events/{eventId}/tiers:
+    put:
+      operationId: setEventTiers
+      tags: [events]
+      summary: Set the price tiers and which section is sold at which tier
+      description: |
+        Drafts only. Replaces all tiers and the whole section mapping at
+        once. Sections refer to tiers by name. Every section listed must
+        belong to the event's venue; publishing later requires every
+        section of the venue to be mapped.
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EventTiersUpdate"
+      responses:
+        "200":
+          description: The event with its new tiers.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EventDetail"
+        default:
+          $ref: "#/components/responses/Error"
+
   /org/venues:
     post:
       operationId: importVenue
@@ -276,6 +470,33 @@ components:
       description: Access token from /auth/login, /auth/register or /auth/refresh. Valid for 15 minutes.
 
   parameters:
+    EventId:
+      name: eventId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+
+    Cursor:
+      name: cursor
+      in: query
+      description: The next_cursor of the previous page. Opaque.
+      schema:
+        type: string
+        minLength: 1
+        maxLength: 200
+
+    Limit:
+      name: limit
+      in: query
+      description: Page size.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50
+        default: 20
+
     VenueId:
       name: venueId
       in: path
@@ -312,6 +533,324 @@ components:
             $ref: "#/components/schemas/ErrorBody"
 
   schemas:
+    EventCategory:
+      type: string
+      enum: [music, sports, comedy, theatre, conference, other]
+
+    EventStatus:
+      type: string
+      description: Stored status (docs/spec.md 5.5).
+      enum: [DRAFT, PUBLISHED, CANCELLED]
+
+    SaleState:
+      type: string
+      description: |
+        Derived, never stored (docs/spec.md 5.5): DRAFT (not published),
+        UPCOMING, LOBBY (high-demand, last 15 minutes before the sale),
+        ON_SALE, SOLD_OUT, SALE_CLOSED (the event has started), CANCELLED.
+      enum: [DRAFT, UPCOMING, LOBBY, ON_SALE, SOLD_OUT, SALE_CLOSED, CANCELLED]
+
+    EventCreate:
+      type: object
+      additionalProperties: false
+      required: [venue_id, title, category, starts_at, sale_opens_at]
+      properties:
+        venue_id:
+          type: string
+          format: uuid
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        category:
+          $ref: "#/components/schemas/EventCategory"
+        starts_at:
+          type: string
+          format: date-time
+        sale_opens_at:
+          type: string
+          format: date-time
+          description: Must be before starts_at.
+        high_demand:
+          type: boolean
+          default: false
+        admission_rate:
+          type: integer
+          minimum: 1
+          maximum: 1000
+          default: 20
+          description: Waiting room admissions per second (high-demand events).
+        admission_cap:
+          type: integer
+          minimum: 1
+          maximum: 100000
+          default: 1000
+          description: Most customers admitted at once (high-demand events).
+
+    EventUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Only the fields present change.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 200
+        description:
+          type: string
+          maxLength: 5000
+        category:
+          $ref: "#/components/schemas/EventCategory"
+        starts_at:
+          type: string
+          format: date-time
+        sale_opens_at:
+          type: string
+          format: date-time
+        high_demand:
+          type: boolean
+        admission_rate:
+          type: integer
+          minimum: 1
+          maximum: 1000
+        admission_cap:
+          type: integer
+          minimum: 1
+          maximum: 100000
+
+    EventTiersUpdate:
+      type: object
+      additionalProperties: false
+      required: [tiers, sections]
+      properties:
+        tiers:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/PriceTierInput"
+        sections:
+          type: array
+          minItems: 1
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/SectionTierInput"
+
+    PriceTierInput:
+      type: object
+      additionalProperties: false
+      required: [name, price_paise, color]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 50
+          example: Gold
+        price_paise:
+          type: integer
+          format: int64
+          minimum: 1
+          maximum: 10000000
+          description: Price in paise (1 rupee = 100 paise), at most 1,00,000 rupees.
+          example: 250000
+        color:
+          type: string
+          pattern: "^#[0-9a-fA-F]{6}$"
+          example: "#d4a017"
+
+    SectionTierInput:
+      type: object
+      additionalProperties: false
+      required: [section_id, tier]
+      properties:
+        section_id:
+          type: string
+          format: uuid
+        tier:
+          type: string
+          minLength: 1
+          maxLength: 50
+          description: Name of a tier in the same request.
+
+    PriceTier:
+      type: object
+      additionalProperties: false
+      required: [id, name, price_paise, color, sort_order]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        price_paise:
+          type: integer
+          format: int64
+        color:
+          type: string
+        sort_order:
+          type: integer
+
+    SectionTier:
+      type: object
+      additionalProperties: false
+      required: [section_id, section_name, tier_id]
+      properties:
+        section_id:
+          type: string
+          format: uuid
+        section_name:
+          type: string
+        tier_id:
+          type: string
+          format: uuid
+
+    EventVenue:
+      type: object
+      additionalProperties: false
+      required: [id, name, city]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        city:
+          type: string
+
+    EventSummary:
+      type: object
+      additionalProperties: false
+      required: [id, title, category, starts_at, sale_opens_at, status, sale_state, high_demand, venue]
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        category:
+          $ref: "#/components/schemas/EventCategory"
+        starts_at:
+          type: string
+          format: date-time
+        sale_opens_at:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/EventStatus"
+        sale_state:
+          $ref: "#/components/schemas/SaleState"
+        high_demand:
+          type: boolean
+        venue:
+          $ref: "#/components/schemas/EventVenue"
+        price_from_paise:
+          type: integer
+          format: int64
+          nullable: true
+          description: The cheapest tier, or null before tiers are set.
+
+    EventDetail:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - title
+        - description
+        - category
+        - starts_at
+        - sale_opens_at
+        - status
+        - sale_state
+        - high_demand
+        - admission_rate
+        - admission_cap
+        - venue
+        - organizer_id
+        - tiers
+        - section_tiers
+        - created_at
+        - server_time
+      properties:
+        id:
+          type: string
+          format: uuid
+        title:
+          type: string
+        description:
+          type: string
+        category:
+          $ref: "#/components/schemas/EventCategory"
+        starts_at:
+          type: string
+          format: date-time
+        sale_opens_at:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/EventStatus"
+        sale_state:
+          $ref: "#/components/schemas/SaleState"
+        high_demand:
+          type: boolean
+        admission_rate:
+          type: integer
+        admission_cap:
+          type: integer
+        venue:
+          $ref: "#/components/schemas/EventVenue"
+        organizer_id:
+          type: string
+          format: uuid
+        price_from_paise:
+          type: integer
+          format: int64
+          nullable: true
+        seat_total:
+          type: integer
+          nullable: true
+          description: Set when the event is published.
+        tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/PriceTier"
+        section_tiers:
+          type: array
+          items:
+            $ref: "#/components/schemas/SectionTier"
+        published_at:
+          type: string
+          format: date-time
+          nullable: true
+        cancelled_at:
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+        server_time:
+          type: string
+          format: date-time
+          description: The server's clock, for countdowns that do not trust the browser's clock.
+
+    EventPage:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventSummary"
+        next_cursor:
+          type: string
+          nullable: true
+          description: Pass as cursor to get the next page; null on the last page.
+
     VenueImport:
       type: object
       additionalProperties: false

@@ -4,6 +4,121 @@
  */
 
 export interface paths {
+    "/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Search published events
+         * @description Published and cancelled events that have not started yet, soonest
+         *     first. Filters combine with AND. Results are paged with an opaque
+         *     cursor: pass next_cursor back as cursor for the next page.
+         */
+        get: operations["listEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * An event with its tiers and sale state
+         * @description Drafts are not visible here (404); organizers see them under /org/events.
+         */
+        get: operations["getEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's events, drafts included
+         * @description Organizers see their own events, admins see all. Newest first.
+         */
+        get: operations["listOrgEvents"];
+        put?: never;
+        /**
+         * Create a draft event
+         * @description Organizers and admins only. The event starts as a draft owned by the caller.
+         */
+        post: operations["createEvent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/org/events/{eventId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * One of the caller's events, drafts included
+         * @description The owner or an admin.
+         */
+        get: operations["getOrgEvent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change an event
+         * @description The owner or an admin. A draft can change everything except its
+         *     venue. After publishing, only admission_rate and admission_cap can
+         *     change; anything else is EVENT_NOT_EDITABLE.
+         */
+        patch: operations["updateEvent"];
+        trace?: never;
+    };
+    "/org/events/{eventId}/tiers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Set the price tiers and which section is sold at which tier
+         * @description Drafts only. Replaces all tiers and the whole section mapping at
+         *     once. Sections refer to tiers by name. Every section listed must
+         *     belong to the event's venue; publishing later requires every
+         *     section of the venue to be mapped.
+         */
+        put: operations["setEventTiers"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/org/venues": {
         parameters: {
             query?: never;
@@ -204,6 +319,163 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** @enum {string} */
+        EventCategory: "music" | "sports" | "comedy" | "theatre" | "conference" | "other";
+        /**
+         * @description Stored status (docs/spec.md 5.5).
+         * @enum {string}
+         */
+        EventStatus: "DRAFT" | "PUBLISHED" | "CANCELLED";
+        /**
+         * @description Derived, never stored (docs/spec.md 5.5): DRAFT (not published),
+         *     UPCOMING, LOBBY (high-demand, last 15 minutes before the sale),
+         *     ON_SALE, SOLD_OUT, SALE_CLOSED (the event has started), CANCELLED.
+         * @enum {string}
+         */
+        SaleState: "DRAFT" | "UPCOMING" | "LOBBY" | "ON_SALE" | "SOLD_OUT" | "SALE_CLOSED" | "CANCELLED";
+        EventCreate: {
+            /** Format: uuid */
+            venue_id: string;
+            title: string;
+            description?: string;
+            category: components["schemas"]["EventCategory"];
+            /** Format: date-time */
+            starts_at: string;
+            /**
+             * Format: date-time
+             * @description Must be before starts_at.
+             */
+            sale_opens_at: string;
+            /** @default false */
+            high_demand: boolean;
+            /**
+             * @description Waiting room admissions per second (high-demand events).
+             * @default 20
+             */
+            admission_rate: number;
+            /**
+             * @description Most customers admitted at once (high-demand events).
+             * @default 1000
+             */
+            admission_cap: number;
+        };
+        /** @description Only the fields present change. */
+        EventUpdate: {
+            title?: string;
+            description?: string;
+            category?: components["schemas"]["EventCategory"];
+            /** Format: date-time */
+            starts_at?: string;
+            /** Format: date-time */
+            sale_opens_at?: string;
+            high_demand?: boolean;
+            admission_rate?: number;
+            admission_cap?: number;
+        };
+        EventTiersUpdate: {
+            tiers: components["schemas"]["PriceTierInput"][];
+            sections: components["schemas"]["SectionTierInput"][];
+        };
+        PriceTierInput: {
+            /** @example Gold */
+            name: string;
+            /**
+             * Format: int64
+             * @description Price in paise (1 rupee = 100 paise), at most 1,00,000 rupees.
+             * @example 250000
+             */
+            price_paise: number;
+            /** @example #d4a017 */
+            color: string;
+        };
+        SectionTierInput: {
+            /** Format: uuid */
+            section_id: string;
+            /** @description Name of a tier in the same request. */
+            tier: string;
+        };
+        PriceTier: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            /** Format: int64 */
+            price_paise: number;
+            color: string;
+            sort_order: number;
+        };
+        SectionTier: {
+            /** Format: uuid */
+            section_id: string;
+            section_name: string;
+            /** Format: uuid */
+            tier_id: string;
+        };
+        EventVenue: {
+            /** Format: uuid */
+            id: string;
+            name: string;
+            city: string;
+        };
+        EventSummary: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            category: components["schemas"]["EventCategory"];
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            sale_opens_at: string;
+            status: components["schemas"]["EventStatus"];
+            sale_state: components["schemas"]["SaleState"];
+            high_demand: boolean;
+            venue: components["schemas"]["EventVenue"];
+            /**
+             * Format: int64
+             * @description The cheapest tier, or null before tiers are set.
+             */
+            price_from_paise?: number | null;
+        };
+        EventDetail: {
+            /** Format: uuid */
+            id: string;
+            title: string;
+            description: string;
+            category: components["schemas"]["EventCategory"];
+            /** Format: date-time */
+            starts_at: string;
+            /** Format: date-time */
+            sale_opens_at: string;
+            status: components["schemas"]["EventStatus"];
+            sale_state: components["schemas"]["SaleState"];
+            high_demand: boolean;
+            admission_rate: number;
+            admission_cap: number;
+            venue: components["schemas"]["EventVenue"];
+            /** Format: uuid */
+            organizer_id: string;
+            /** Format: int64 */
+            price_from_paise?: number | null;
+            /** @description Set when the event is published. */
+            seat_total?: number | null;
+            tiers: components["schemas"]["PriceTier"][];
+            section_tiers: components["schemas"]["SectionTier"][];
+            /** Format: date-time */
+            published_at?: string | null;
+            /** Format: date-time */
+            cancelled_at?: string | null;
+            /** Format: date-time */
+            created_at: string;
+            /**
+             * Format: date-time
+             * @description The server's clock, for countdowns that do not trust the browser's clock.
+             */
+            server_time: string;
+        };
+        EventPage: {
+            items: components["schemas"]["EventSummary"][];
+            /** @description Pass as cursor to get the next page; null on the last page. */
+            next_cursor?: string | null;
+        };
         VenueImport: {
             /** @example Demo Arena */
             name: string;
@@ -369,6 +641,11 @@ export interface components {
         };
     };
     parameters: {
+        EventId: string;
+        /** @description The next_cursor of the previous page. Opaque. */
+        Cursor: string;
+        /** @description Page size. */
+        Limit: number;
         VenueId: string;
         /** @description The refresh token, set by the server. Never readable by JavaScript. */
         RefreshCookie: string;
@@ -385,6 +662,192 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listEvents: {
+        parameters: {
+            query?: {
+                /** @description Venue city, case-insensitive exact match. */
+                city?: string;
+                category?: components["schemas"]["EventCategory"];
+                /** @description Only events starting at or after this time. */
+                from?: string;
+                /** @description Only events starting before this time. */
+                to?: string;
+                /** @description Words in the title, case-insensitive. */
+                q?: string;
+                /** @description The next_cursor of the previous page. Opaque. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    listOrgEvents: {
+        parameters: {
+            query?: {
+                /** @description The next_cursor of the previous page. Opaque. */
+                cursor?: components["parameters"]["Cursor"];
+                /** @description Page size. */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of events. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventPage"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventCreate"];
+            };
+        };
+        responses: {
+            /** @description The draft. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getOrgEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateEvent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventUpdate"];
+            };
+        };
+        responses: {
+            /** @description The updated event. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    setEventTiers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                eventId: components["parameters"]["EventId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventTiersUpdate"];
+            };
+        };
+        responses: {
+            /** @description The event with its new tiers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventDetail"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     listVenues: {
         parameters: {
             query?: never;

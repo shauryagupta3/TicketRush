@@ -18,6 +18,7 @@ import (
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/apigen"
 	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
+	"github.com/shauryagupta3/TicketRush/backend/internal/events"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/httpx"
@@ -81,6 +82,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 		metaHandler:   metaHandler{environment: cfg.Env, now: time.Now},
 		authHandler:   auth.NewHandler(authSvc, cfg.Auth.CookieSecure),
 		venuesHandler: venues.NewHandler(venues.NewService(database, logger)),
+		eventsHandler: events.NewHandler(),
 	}
 	handler, err := newHandler(handlerDeps{
 		logger:       logger,
