@@ -52,7 +52,7 @@ func query[T any](t *testing.T, dbURL, sql string, args ...any) T {
 	return v
 }
 
-func TestSeedDemo_CreatesUsersAndVenues_ThenSkipsThem(t *testing.T) {
+func TestSeedDemo_CreatesUsersVenuesAndEvents_ThenSkipsThem(t *testing.T) {
 	dbURL := dbtest.URL(t)
 
 	first := seed(t, dbURL)
@@ -76,13 +76,29 @@ func TestSeedDemo_CreatesUsersAndVenues_ThenSkipsThem(t *testing.T) {
 	assert.Equal(t, "admin@ticketrush.test", query[string](t, dbURL,
 		"SELECT DISTINCT u.email FROM venues v JOIN users u ON u.id = v.created_by"), "venues are created by the admin")
 
+	// Four published events (three in the arena, one in the stadium) and a
+	// draft, all the organizer's; publishing created every seat.
+	assert.Equal(t, "City Derby Final=PUBLISHED,Founders Tech Summit=PUBLISHED,Monsoon Beats Live=PUBLISHED,"+
+		"Stand-up Saturday=PUBLISHED,Winter Theatre Festival=DRAFT", query[string](t, dbURL,
+		"SELECT string_agg(title || '=' || status, ',' ORDER BY title) FROM events"))
+	assert.Equal(t, "organizer@ticketrush.test", query[string](t, dbURL,
+		"SELECT DISTINCT u.email FROM events e JOIN users u ON u.id = e.organizer_id"), "events belong to the organizer")
+	assert.Equal(t, 3*demoArenaSeats+megaStadiumSeats, query[int](t, dbURL, "SELECT count(*)::int FROM event_seats"))
+	assert.Equal(t, 3*demoArenaSeats+megaStadiumSeats, query[int](t, dbURL, "SELECT sum(seat_total)::int FROM events"))
+	assert.Equal(t, "City Derby Final", query[string](t, dbURL, "SELECT title FROM events WHERE high_demand"))
+	assert.Equal(t, 0, query[int](t, dbURL, `SELECT count(*)::int FROM event_section_tiers est
+		JOIN events e ON e.id = est.event_id
+		RIGHT JOIN venue_sections vs ON vs.venue_id = e.venue_id AND vs.id = est.section_id
+		WHERE est.event_id IS NULL AND vs.venue_id IN (SELECT venue_id FROM events)`), "every section of every event's venue has a tier")
+
 	// Running again changes nothing.
 	second := seed(t, dbURL)
 	assert.NotContains(t, second, "created")
-	assert.Equal(t, 9, strings.Count(second, "exists, skipped"), "seven users and two venues")
+	assert.Equal(t, 14, strings.Count(second, "exists, skipped"), "seven users, two venues and five events")
 	assert.Equal(t, 7, query[int](t, dbURL, "SELECT count(*)::int FROM users"))
 	assert.Equal(t, 2, query[int](t, dbURL, "SELECT count(*)::int FROM venues"))
 	assert.Equal(t, demoArenaSeats+megaStadiumSeats, query[int](t, dbURL, "SELECT count(*)::int FROM venue_seats"))
+	assert.Equal(t, 5, query[int](t, dbURL, "SELECT count(*)::int FROM events"))
 }
 
 func TestSeedDemo_CreatesOnlyWhatIsMissing(t *testing.T) {
@@ -91,6 +107,9 @@ func TestSeedDemo_CreatesOnlyWhatIsMissing(t *testing.T) {
 	ctx := context.Background()
 	conn, err := pgx.Connect(ctx, dbURL)
 	require.NoError(t, err)
+	// Events reference their venue, so the arena's events go first.
+	_, err = conn.Exec(ctx, "DELETE FROM events WHERE venue_id = (SELECT id FROM venues WHERE name = 'Demo Arena')")
+	require.NoError(t, err)
 	_, err = conn.Exec(ctx, "DELETE FROM venues WHERE name = 'Demo Arena'")
 	require.NoError(t, err)
 	_, err = conn.Exec(ctx, "DELETE FROM users WHERE email = 'customer3@ticketrush.test'")
@@ -98,9 +117,11 @@ func TestSeedDemo_CreatesOnlyWhatIsMissing(t *testing.T) {
 	require.NoError(t, conn.Close(ctx))
 
 	out := seed(t, dbURL)
-	assert.Equal(t, 2, strings.Count(out, "created"), out)
+	// One user, one venue and the venue's four events.
+	assert.Equal(t, 6, strings.Count(out, "created"), out)
 	assert.Contains(t, out, "customer3@ticketrush.test")
 	assert.Equal(t, 2, query[int](t, dbURL, "SELECT count(*)::int FROM venues"))
+	assert.Equal(t, 5, query[int](t, dbURL, "SELECT count(*)::int FROM events"))
 }
 
 func TestSeedDemo_RefusesAnAdminAccountThatIsNotAdmin(t *testing.T) {

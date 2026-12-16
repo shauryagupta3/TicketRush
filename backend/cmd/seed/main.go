@@ -1,12 +1,15 @@
 // Command seed fills a migrated database with demo data (docs/spec.md 6.9).
 //
 //	seed demo   an admin, an organizer, five customers, "Demo Arena"
-//	            (2,000 seats) and "Mega Stadium" (20,000 seats)
+//	            (2,000 seats), "Mega Stadium" (20,000 seats) and five
+//	            events by the organizer (events.go)
 //
-// It is idempotent: users that exist (by email) and venues that exist (by
-// name) are skipped, so running it twice changes nothing. Users and venues
-// are created through the auth and venues services, so seeded data passes
-// the same rules as data created through the API.
+// It is idempotent: users that exist (by email), venues that exist (by
+// name) and events that exist (by title, among the organizer's) are
+// skipped, so running it twice changes nothing. Everything is created
+// through the auth, venues and events services, so seeded data passes the
+// same rules as data created through the API. Event dates are relative to
+// the first run; reset the database (task reset) to move them forward.
 //
 // Settings come from the environment like the api's (DATABASE_URL,
 // JWT_SECRET, ...); SEED_PASSWORD sets every seeded user's password
@@ -26,7 +29,11 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/google/uuid"
+
 	"github.com/shauryagupta3/TicketRush/backend/internal/auth"
+	"github.com/shauryagupta3/TicketRush/backend/internal/events"
+	"github.com/shauryagupta3/TicketRush/backend/internal/inventory"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/identity"
@@ -39,6 +46,7 @@ const (
 	// defaultPassword is public (it is in the docs): demo data only.
 	defaultPassword = "ticketrush-demo-password"
 	adminEmail      = "admin@ticketrush.test"
+	organizerEmail  = "organizer@ticketrush.test"
 )
 
 // demoUser is one account the demo seed creates.
@@ -50,7 +58,7 @@ type demoUser struct {
 func demoUsers() []demoUser {
 	users := []demoUser{
 		{adminEmail, identity.RoleAdmin},
-		{"organizer@ticketrush.test", identity.RoleOrganizer},
+		{organizerEmail, identity.RoleOrganizer},
 	}
 	for i := 1; i <= 5; i++ {
 		users = append(users, demoUser{fmt.Sprintf("customer%d@ticketrush.test", i), identity.RoleCustomer})
@@ -99,25 +107,29 @@ func run(ctx context.Context, args []string, cfg config.Config, password string,
 			auth.NewHasher(auth.DefaultPasswordParams, runtime.GOMAXPROCS(0), time.Minute),
 			auth.NewTokenIssuer(cfg.Auth.JWTSecret, cfg.Auth.AccessTokenTTL, time.Now),
 			cfg.Auth, logger),
-		venues: venues.NewService(database, logger),
-		out:    out,
+		venues:  venues.NewService(database, logger),
+		events:  events.NewService(database, inventory.NewService(database), logger),
+		publish: events.NewPublishService(database, logger),
+		out:     out,
 	}
 	return s.demo(ctx, password)
 }
 
 type seeder struct {
-	auth   *auth.Service
-	venues *venues.Service
-	out    io.Writer
+	auth    *auth.Service
+	venues  *venues.Service
+	events  *events.Service
+	publish *events.PublishService
+	out     io.Writer
 }
 
 func (s seeder) printf(format string, args ...any) {
 	_, _ = fmt.Fprintf(s.out, format+"\n", args...)
 }
 
-// demo creates the demo users and venues that do not exist yet.
+// demo creates the demo users, venues and events that do not exist yet.
 func (s seeder) demo(ctx context.Context, password string) error {
-	var admin auth.User
+	var admin, organizer auth.User
 	for _, du := range demoUsers() {
 		u, created, err := s.ensureUser(ctx, du, password)
 		if err != nil {
@@ -131,8 +143,11 @@ func (s seeder) demo(ctx context.Context, password string) error {
 		default:
 			s.printf("user %-28s %-9s exists, skipped", u.Email, u.Role)
 		}
-		if du.email == adminEmail {
+		switch du.email {
+		case adminEmail:
 			admin = u
+		case organizerEmail:
+			organizer = u
 		}
 	}
 	// Venues are imported as the admin, through the same role check and
@@ -147,12 +162,12 @@ func (s seeder) demo(ctx context.Context, password string) error {
 	if err != nil {
 		return fmt.Errorf("list venues: %w", err)
 	}
-	have := make(map[string]bool, len(existing))
+	venueIDs := make(map[string]uuid.UUID, len(existing))
 	for _, v := range existing {
-		have[v.Name] = true
+		venueIDs[v.Name] = v.ID
 	}
 	for _, layout := range []venues.NewVenue{demoArena(), megaStadium()} {
-		if have[layout.Name] {
+		if _, ok := venueIDs[layout.Name]; ok {
 			s.printf("venue %-27q exists, skipped", layout.Name)
 			continue
 		}
@@ -163,8 +178,15 @@ func (s seeder) demo(ctx context.Context, password string) error {
 		}
 		s.printf("venue %-27q created: %d seats in %d sections, %dx%d, in %s",
 			v.Name, v.SeatCount, len(v.Sections), v.Width, v.Height, time.Since(start).Round(time.Millisecond))
+		venueIDs[v.Name] = v.ID
 	}
-	return nil
+
+	// Events belong to the organizer, so they are created as the organizer.
+	if organizer.Role != identity.RoleOrganizer {
+		return fmt.Errorf("%s has role %s, not organizer; fix it or reset the database (task reset)", organizerEmail, organizer.Role)
+	}
+	octx := identity.With(ctx, identity.Principal{UserID: organizer.ID, Role: identity.RoleOrganizer})
+	return s.seedEvents(octx, venueIDs)
 }
 
 // ensureUser returns the account with du's email, creating it if missing.
