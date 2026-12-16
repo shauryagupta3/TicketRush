@@ -91,7 +91,7 @@ func serve(ctx context.Context, cfg config.Config, logger *slog.Logger, onListen
 		// events handler (step 08) is merged; then pass the events handler
 		// here and delete events/publish_detail.go.
 		publishHandler:   events.NewPublishHandler(events.NewPublishService(database, logger), events.NewInterimEventDetails(database)),
-		inventoryHandler: inventory.NewHandler(),
+		inventoryHandler: inventory.NewHandler(inventory.NewService(database)),
 	}
 	handler, err := newHandler(handlerDeps{
 		logger:       logger,
