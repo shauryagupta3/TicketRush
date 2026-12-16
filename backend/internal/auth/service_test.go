@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -91,6 +92,74 @@ func TestRegister_RejectsTakenEmailInAnyCase(t *testing.T) {
 
 	_, err = svc.Register(ctx, " ANA@example.com", "another password")
 	assert.ErrorIs(t, err, ErrEmailTaken)
+}
+
+// ---------- accounts created by trusted callers (seed) ----------
+
+func TestCreateUser_WithAnyRole(t *testing.T) {
+	svc, d := newTestService(t, nil)
+	ctx := context.Background()
+
+	for _, role := range []identity.Role{identity.RoleAdmin, identity.RoleOrganizer, identity.RoleCustomer} {
+		email := " " + strings.ToUpper(string(role)) + "@Example.com"
+		u, err := svc.CreateUser(ctx, email, password, role)
+		require.NoError(t, err, role)
+		assert.Equal(t, string(role)+"@example.com", u.Email, "normalized like registration")
+		assert.Equal(t, role, u.Role)
+		assert.Equal(t, 0, queryInt(t, d, "SELECT count(*) FROM refresh_tokens WHERE user_id = $1", u.ID), "no session is started")
+
+		// The account works like any other: login gives a token with the role.
+		s, err := svc.Login(ctx, email, password)
+		require.NoError(t, err)
+		p, err := svc.VerifyAccessToken(s.AccessToken)
+		require.NoError(t, err)
+		assert.Equal(t, role, p.Role)
+	}
+}
+
+func TestCreateUser_RejectsBadInput(t *testing.T) {
+	svc, _ := newTestService(t, nil)
+	ctx := context.Background()
+	_, err := svc.CreateUser(ctx, "ana@example.com", password, identity.RoleCustomer)
+	require.NoError(t, err)
+
+	tests := []struct {
+		name, email, password string
+		role                  identity.Role
+		wantErr               error
+		wantField             string
+	}{
+		{"taken email in another case", "ANA@example.com", password, identity.RoleAdmin, ErrEmailTaken, ""},
+		{"unknown role", "bo@example.com", password, identity.Role("root"), apperr.ErrValidation, "role"},
+		{"short password", "bo@example.com", "short", identity.RoleAdmin, apperr.ErrValidation, "password"},
+		{"long password", "bo@example.com", strings.Repeat("p", 129), identity.RoleAdmin, apperr.ErrValidation, "password"},
+		{"not an email", "bo", password, identity.RoleAdmin, apperr.ErrValidation, "email"},
+		{"too short for the database", "@", password, identity.RoleAdmin, apperr.ErrValidation, "email"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, err := svc.CreateUser(ctx, tt.email, tt.password, tt.role)
+			require.ErrorIs(t, err, tt.wantErr)
+			if tt.wantField != "" {
+				ae, _ := apperr.As(err)
+				assert.Contains(t, ae.Details["fields"], tt.wantField)
+			}
+		})
+	}
+}
+
+func TestUserByEmail(t *testing.T) {
+	svc, _ := newTestService(t, nil)
+	ctx := context.Background()
+	created, err := svc.CreateUser(ctx, "org@example.com", password, identity.RoleOrganizer)
+	require.NoError(t, err)
+
+	u, err := svc.UserByEmail(ctx, " ORG@example.com ")
+	require.NoError(t, err)
+	assert.Equal(t, created, u)
+
+	_, err = svc.UserByEmail(ctx, "nobody@example.com")
+	assert.ErrorIs(t, err, ErrUserNotFound)
 }
 
 // ---------- login ----------

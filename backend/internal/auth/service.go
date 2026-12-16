@@ -6,11 +6,13 @@ import (
 	"log/slog"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	"github.com/shauryagupta3/TicketRush/backend/internal/auth/authdb"
+	"github.com/shauryagupta3/TicketRush/backend/internal/platform/apperr"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/config"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/db"
 	"github.com/shauryagupta3/TicketRush/backend/internal/platform/identity"
@@ -88,6 +90,72 @@ func (s *Service) Register(ctx context.Context, email, password string) (Session
 	}
 	s.logger.InfoContext(ctx, "user registered", slog.String(logging.KeyUserID, session.User.ID.String()))
 	return session, nil
+}
+
+// Password length limits, as in the OpenAPI schema (RegisterRequest). They
+// are checked here only for CreateUser, whose callers do not come through
+// HTTP.
+const (
+	minPasswordLen = 10
+	maxPasswordLen = 128
+)
+
+// CreateUser creates an account with any role, without starting a session.
+// It is for trusted callers (the seed command; admin tools later), so it
+// checks no caller: registration over HTTP always creates customers. Emails
+// are normalized as in Register; a taken email gives ErrEmailTaken.
+func (s *Service) CreateUser(ctx context.Context, email, password string, role identity.Role) (User, error) {
+	email = normalizeEmail(email)
+	fields := map[string]string{}
+	if !role.Valid() {
+		fields["role"] = "must be customer, organizer or admin"
+	}
+	if !strings.Contains(email, "@") {
+		fields["email"] = "must be a valid email"
+	}
+	if n := utf8.RuneCountInString(password); n < minPasswordLen || n > maxPasswordLen {
+		fields["password"] = fmt.Sprintf("must be %d to %d characters", minPasswordLen, maxPasswordLen)
+	}
+	if len(fields) > 0 {
+		return User{}, apperr.FieldErrors(fields)
+	}
+
+	hash, err := s.hasher.Hash(ctx, password)
+	if err != nil {
+		return User{}, err
+	}
+	row, err := authdb.New(s.db.Pool).CreateUser(ctx, authdb.CreateUserParams{
+		Email:        email,
+		PasswordHash: hash,
+		Role:         string(role),
+	})
+	switch {
+	case db.IsUniqueViolation(err, "users_email_lower_key"):
+		return User{}, ErrEmailTaken
+	case db.IsCheckViolation(err, "users_email_check"):
+		return User{}, apperr.FieldErrors(map[string]string{"email": "must be a valid email"}).WithCause(err)
+	case err != nil:
+		return User{}, fmt.Errorf("create user: %w", err)
+	}
+	user := toUser(row.ID, row.Email, row.Role, row.CreatedAt)
+	s.logger.InfoContext(ctx, "user created",
+		slog.String(logging.KeyUserID, user.ID.String()),
+		slog.String("role", string(user.Role)))
+	return user, nil
+}
+
+// UserByEmail finds an account regardless of letter case and surrounding
+// spaces, or returns ErrUserNotFound. For trusted callers (the seed
+// command); it checks no caller.
+func (s *Service) UserByEmail(ctx context.Context, email string) (User, error) {
+	row, err := authdb.New(s.db.Pool).GetUserByEmail(ctx, normalizeEmail(email))
+	if db.IsNoRows(err) {
+		return User{}, ErrUserNotFound
+	}
+	if err != nil {
+		return User{}, fmt.Errorf("find user: %w", err)
+	}
+	return toUser(row.ID, row.Email, row.Role, row.CreatedAt), nil
 }
 
 // Login checks email and password and starts a session.

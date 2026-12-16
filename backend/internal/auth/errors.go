@@ -21,6 +21,10 @@ var (
 	// or was reused. The client must log in again.
 	ErrSessionEnded = apperr.New(apperr.Unauthenticated, "UNAUTHENTICATED", "Your session has ended. Please log in again.")
 
+	// ErrUserNotFound: no account has this email (UserByEmail; never
+	// returned by login, which must not reveal which emails exist).
+	ErrUserNotFound = apperr.New(apperr.NotFound, "NOT_FOUND", "The user was not found.")
+
 	// ErrInvalidAccessToken: the bearer token is malformed, forged or expired.
 	ErrInvalidAccessToken = apperr.New(apperr.Unauthenticated, "UNAUTHENTICATED", "Your access token is invalid or has expired.")
 )
