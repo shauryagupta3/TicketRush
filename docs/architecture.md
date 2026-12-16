@@ -60,6 +60,9 @@ frontend/src/
   api/schema.gen.ts        generated from the spec: types for every path, body and response
   api/client.ts            typed client, auth middleware, single-flight refresh, session bootstrap
   auth/                    session store (memory only), login/register/logout, RequireAuth
+  events/                  event list filters (URL search params), sale state labels, cards
+  seatmap/                 SeatStore (typed arrays), canvas renderer, pan/zoom controller (ADR-0017)
+  lib/                     money, dates, server-clock countdown, load errors
   pages/                   one component per route
   components/ui/           shadcn components (Base UI)
   test/                    MSW fake API, renderApp()

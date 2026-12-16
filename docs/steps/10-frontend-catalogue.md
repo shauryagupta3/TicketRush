@@ -103,8 +103,25 @@ What to check against the real backend once steps 07–09 are merged:
 
 1. **`GET /events`**: the page sends `limit=12`, `cursor` (from `next_cursor`), `q`, `city`, `category`, and `from` / `to` as UTC instants (`2026-12-19T18:30:00.000Z` for a visitor in India choosing 20 Dec; note the milliseconds). Confirm the server parses that format, treats `to` as exclusive, and that `price_from_paise` is null (not missing) before tiers are set.
 2. **`GET /events/{id}`**: `server_time` present and current; a draft is 404 `NOT_FOUND`; a malformed UUID answers 400 `VALIDATION_FAILED` (the page shows "Event not found" for both). `tiers` should be in `sort_order` (the page sorts anyway).
-3. **`GET /events/{id}/seatmap`**: `tiers` in the same order the `seat_tier` indexes refer to (the legend and colours rely on it); `venue_id` equal to the layout's `venue_id` (otherwise the page shows "could not be drawn"); 404 for drafts and cancelled events (the page then shows "Event not found"; the detail page only links to seats when `status` is `PUBLISHED`).
+3. **`GET /events/{id}/seatmap`**: `tiers` in the same order the `seat_tier` indexes refer to (the legend and colours rely on it); `venue_id` equal to the layout's `venue_id` (otherwise the page shows "could not be drawn"); 404 for drafts (the page then shows "Event not found"; the detail page only links to seats when `status` is `PUBLISHED`). *Corrected at integration:* the contract serves the seat map and status of cancelled events too; the page shows them if visited directly, which is harmless.
 4. **`GET /venues/{id}/layout`**: every `seat_*` array has one entry per seat in `seat_idx` order, `seat_section` indexes into `sections`.
 5. **`GET /events/{id}/seats/status`**: `status.length === versions.length === seat count`, only `A`/`H`/`S`, versions never decrease for a seat. `Cache-Control: no-store` (the page refetches on every visit and on tab focus).
 6. **Proposed doc changes** (not edited here, as instructed): `docs/roadmap.md` step 10 status; `docs/adr/README.md` add ADR-0017; `docs/architecture.md` frontend section could mention `src/events` and `src/seatmap`; `docs/spec.md` 17.2 could note that snapshots are also applied per seat by version (not overwritten), and 17.1 that event list filters live in the URL.
 7. **No new settings, ports or commands** (`.env.example` and the runbook are unchanged).
+
+## Integration (done by the lead)
+
+Checked against the real backend (steps 07–09 joined, local Compose database, `task seed`), in the in-app browser:
+
+| Check | Result |
+|---|---|
+| `/` lists the four published demo events with sale states ("On sale", "Sale soon") and "From ₹…" prices; the draft is hidden | as expected |
+| City filter `mumbai` matches "Mumbai" and is kept in the URL (`?city=mumbai`); Back restores the full list | as expected |
+| `from` / `to` with milliseconds are parsed; `to` is exclusive; a bad cursor gives `query.cursor` | checked with the API directly |
+| Event detail: tiers, high-demand note, countdown ticking from `server_time` | as expected |
+| Seat map of the 20,000-seat stadium: seat map, then layout and status; legend 4,000 / 6,000 / 10,000 per tier | as expected |
+| With 286 seats held and 1,714 sold (set in SQL, then reverted): counts in the summary, hatched held seats and crossed sold seats when zoomed in, hover tooltip "Lower 10 · Row A · Seat 14 · Gold · ₹2,500 · Sold" | as expected |
+| Fit to screen | **fixed**: the fan touched the frame on three sides and slid under the zoom buttons; fitting now leaves 16 px (`fitView` padding, two new tests) |
+| Console | only the expected 401 from the session restore of an anonymous visitor |
+
+Docs updated from the notes above: roadmap, ADR index, architecture (`src/events`, `src/seatmap`, `src/lib`), spec 17.1 (filters in the URL) and 17.2 (snapshots applied per seat by version), runbook (seat map with demo data). The note about cancelled events above was corrected.

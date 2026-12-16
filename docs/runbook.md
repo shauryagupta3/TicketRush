@@ -67,7 +67,7 @@ task check        # everything CI runs
 | Frontend dev server | http://localhost:5173 | |
 | API | http://localhost:8080 (`/healthz`, `/readyz`, `/api/v1/version`, ...) | |
 
-With both `task api` and `task fe:dev` running, the browser uses http://localhost:5173 only: Vite forwards `/api/...` to the API on 8080. Sign up at http://localhost:5173/register; reloading the page keeps you logged in (the refresh cookie restores the session).
+With both `task api` and `task fe:dev` running, the browser uses http://localhost:5173 only: Vite forwards `/api/...` to the API on 8080. After `task seed` the home page lists the demo events; open one and choose "View seats" for its seat map. Sign up at http://localhost:5173/register, or log in with a demo account (section 4b); reloading the page keeps you logged in (the refresh cookie restores the session).
 
 Ports can be changed in `.env` (`POSTGRES_PORT`, `REDIS_PORT`, `MAILPIT_SMTP_PORT`, `MAILPIT_UI_PORT`, `HTTP_ADDR`).
 

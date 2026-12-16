@@ -1126,7 +1126,7 @@ A demo-quality single-page app. Every screen works at 360 px wide.
 
 | Page | Route | Shows |
 |---|---|---|
-| Events | `/` | Search, filters, cards with sale state |
+| Events | `/` | Search, filters (kept in the URL, so links can be shared and Back restores them), cards with sale state |
 | Event detail | `/events/:id` | Info, tiers, countdown, "Join queue" or "Choose seats" |
 | Lobby and queue | `/events/:id/queue` | Lobby message or position, wait, seats left; redirect when admitted |
 | Seat selection | `/events/:id/seats` | Live map, selection, total, Hold button, active-holds strip |
@@ -1144,7 +1144,7 @@ A demo-quality single-page app. Every screen works at 360 px wide.
 ### 17.2 Key components
 
 - **SeatMap (canvas):** draws from `x, y`; colour by tier and status, plus a hatch pattern for held seats and a cross for sold seats (not colour alone); pan, zoom, click and drag-to-select.
-- **Seat store:** typed arrays (`status`, `version`) outside React; diffs mutate them and schedule at most one redraw per animation frame.
+- **Seat store:** typed arrays (`status`, `version`) outside React; diffs mutate them and schedule at most one redraw per animation frame. Snapshots are applied per seat by version too, never as a blind overwrite, so a refetched or cached snapshot cannot undo a newer change (ADR-0017).
 - **useLiveSocket:** single socket per tab; auth, subscribe, versioned diffs, `resync` every 60 s and on visibility, reconnect with exponential backoff and jitter.
 - **HoldTimer:** counts down from the server's `expires_at`, corrected by `server_time − Date.now()`; warns at 60 s; on expiry clears that hold.
 - **Idempotent action buttons:** one key per user action, reused on retries, disabled in flight.

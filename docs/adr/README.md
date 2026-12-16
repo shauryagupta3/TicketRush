@@ -22,3 +22,4 @@ New ADRs copy [0000-template.md](0000-template.md) and take the next number.
 | [0014](0014-venue-import-and-layout-serving.md) | Venue import: validation in the service, seats by COPY, layouts cached by venue ID | Accepted | 07 |
 | [0015](0015-event-lists-keyset-pagination.md) | Event lists: keyset pagination with an opaque cursor | Accepted | 08 |
 | [0016](0016-publish-keeps-foreign-keys-with-its-own-statement-timeout.md) | Publishing keeps every foreign key and runs with its own statement timeout | Accepted | 09 |
+| [0017](0017-canvas-seat-map-and-seat-store.md) | Seat map: one canvas, a typed-array seat store outside React, batched drawing | Accepted | 10 |
