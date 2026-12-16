@@ -77,6 +77,8 @@ const TAP_SLOP_PX = 6
 const MIN_HIT_RADIUS_PX = 8
 const BUTTON_ZOOM = 1.5
 const KEY_PAN_PX = 60
+/** Space between the fitted venue and the canvas edge. */
+const FIT_PADDING_PX = 16
 
 /**
  * Pan, zoom, hover and drawing for one seat map, independent of React. The
@@ -132,7 +134,7 @@ export class SeatMapController {
     const previous = this.size
     this.size = { width, height }
     this.pixelRatio = pixelRatio
-    this.fitted = fitView(this.store.bounds, this.size, this.store.spacing)
+    this.fitted = fitView(this.store.bounds, this.size, this.store.spacing, FIT_PADDING_PX)
     if (!this.userMoved) {
       this.view = this.fitted
     } else {

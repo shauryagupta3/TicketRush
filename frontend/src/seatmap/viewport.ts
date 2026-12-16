@@ -28,15 +28,21 @@ export const MIN_ZOOM = 0.5
 
 /**
  * The view that shows all of `bounds` centred in `size`, with `margin`
- * layout units of space around it (room for the seats' own radius).
+ * layout units of space around it (room for the seats' own radius) and
+ * `paddingPx` CSS pixels between the venue and the canvas edge, so the
+ * outermost seats do not touch the frame (checked against the 20,000-seat
+ * stadium, whose fan otherwise met the border on three sides).
  */
-export function fitView(bounds: Bounds, size: Size, margin: number): View {
+export function fitView(bounds: Bounds, size: Size, margin: number, paddingPx = 0): View {
   const width = bounds.maxX - bounds.minX + 2 * margin
   const height = bounds.maxY - bounds.minY + 2 * margin
+  // Never pad away more than a quarter of the canvas on either axis.
+  const padX = Math.min(paddingPx, size.width / 4)
+  const padY = Math.min(paddingPx, size.height / 4)
   if (size.width <= 0 || size.height <= 0 || width <= 0 || height <= 0) {
     return { scale: 1, tx: 0, ty: 0 }
   }
-  const scale = Math.min(size.width / width, size.height / height)
+  const scale = Math.min((size.width - 2 * padX) / width, (size.height - 2 * padY) / height)
   const centreX = (bounds.minX + bounds.maxX) / 2
   const centreY = (bounds.minY + bounds.maxY) / 2
   return {

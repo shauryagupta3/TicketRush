@@ -22,6 +22,30 @@ describe('fitView', () => {
     expect(worldToScreen(view, 50, 50)).toEqual({ x: 500, y: 100 })
   })
 
+  it('keeps a padding in pixels between the venue and the canvas edge', () => {
+    // 600 px minus 20 px each side leaves 560 px for 120 units.
+    const view = fitView(
+      { minX: 0, minY: 0, maxX: 100, maxY: 50 },
+      { width: 600, height: 600 },
+      10,
+      20,
+    )
+    expect(view.scale).toBeCloseTo(560 / 120)
+    expect(worldToScreen(view, -10, 25).x).toBeCloseTo(20)
+    expect(worldToScreen(view, 110, 25).x).toBeCloseTo(580)
+    expect(worldToScreen(view, 50, 25)).toEqual({ x: 300, y: 300 })
+  })
+
+  it('never pads away more than a quarter of a small canvas', () => {
+    const view = fitView(
+      { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+      { width: 40, height: 40 },
+      0,
+      100,
+    )
+    expect(view.scale).toBeCloseTo(20 / 100)
+  })
+
   it('returns an identity view for an empty canvas', () => {
     expect(fitView({ minX: 0, minY: 0, maxX: 10, maxY: 10 }, { width: 0, height: 0 }, 1)).toEqual({
       scale: 1,
